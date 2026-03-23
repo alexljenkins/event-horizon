@@ -79,7 +79,8 @@ export class RayTracer {
     });
 
     // Set physics/geometry constants
-    this.material.uniforms['uRS'].value = RS;
+    // Shader works in RS-normalized units where RS = 1.0
+    this.material.uniforms['uRS'].value = 1.0;
     this.material.uniforms['uSteps'].value = RAY_STEPS;
     // Shader expects disk radii in RS-units
     this.material.uniforms['uDiskInner'].value = DISK_INNER_EDGE / RS;

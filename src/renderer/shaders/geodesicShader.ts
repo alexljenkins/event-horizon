@@ -116,8 +116,9 @@ export const GeodesicShader = {
       vec3 hVec = cross(pos, vel);
       float h2   = dot(hVec, hVec);
 
-      // Step base (normalised so uRS = 1 means one Schwarzschild unit)
-      float stepBase = uRS * 0.035;
+      // Step base — must be large enough for rays to traverse from camera (~30 RS)
+      // to the disk region (~1.5–9 RS) within uSteps iterations.
+      float stepBase = 0.2;
 
       // Front-to-back compositing accumulators.
       vec3  accColor = vec3(0.0);
@@ -144,7 +145,7 @@ export const GeodesicShader = {
         //   accel = -1.5 * h² * pos / |pos|⁵
         float rNew   = length(pos);
         float r5     = rNew * rNew * rNew * rNew * rNew;
-        vec3  accel  = -1.5 * h2 * pos / r5;
+        vec3  accel  = -1.5 * h2 * pos / max(r5, 0.001);
 
         vel += accel * step;
 

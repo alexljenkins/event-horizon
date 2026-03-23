@@ -150,7 +150,8 @@ export class Particles {
 
       const tIdx = this.templateIndices[idx];
       const template = this.templates[tIdx];
-      const pointStep = Math.floor(this.templateProgress[idx] * 2);
+      // Speed factor: traverse ~200 template points in ~10 seconds
+      const pointStep = Math.floor(this.templateProgress[idx] * 20);
 
       const i3 = idx * 3;
 
@@ -180,8 +181,8 @@ export class Particles {
       // Size shrinks with age
       this.sizes[idx] = Math.max(0.5, this.sizes[idx] * 0.999 - dt * 0.05);
 
-      // Alpha fades
-      this.alphas[idx] = Math.max(0, this.alphas[idx] - dt * 0.3);
+      // Alpha fades slowly — particles need time to spiral inward
+      this.alphas[idx] = Math.max(0, this.alphas[idx] - dt * 0.03);
 
       // Check radius for event-horizon capture
       const px = this.positions[i3];

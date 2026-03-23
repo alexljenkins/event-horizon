@@ -12,7 +12,7 @@ export const FIXED_DT = 1 / 60; // Physics timestep (seconds)
 export const MAX_SUBSTEPS = 3; // Max physics steps per render frame
 
 // ─── Spawning ──────────────────────────────────────────────
-export const MIN_SPAWN_RADIUS = 120; // Min distance from BH for spawns
+export const MIN_SPAWN_RADIUS = 260; // Min distance from BH for spawns (outside Roche limit ~154)
 export const DEFAULT_PLANET_RADIUS = 10.0; // Default planet radius
 export const DEFAULT_PLANET_MASS = 1.0;
 export const ORBIT_FRACTION_MIN = 0.94; // Fraction of circular velocity

@@ -2,7 +2,6 @@ import { SceneManager } from './renderer/SceneManager.ts';
 import { Bodies } from './renderer/Bodies.ts';
 import { Particles } from './renderer/Particles.ts';
 import { StarStream } from './renderer/StarStream.ts';
-import { Starfield } from './renderer/Starfield.ts';
 import { Simulation } from './simulation/Simulation.ts';
 import { setupDemo } from './simulation/demo.ts';
 import { InputHandler } from './input/InputHandler.ts';
@@ -31,8 +30,6 @@ setupDemo(simulation, theme);
 // Scene objects
 const bodies = new Bodies(scene);
 const starStream = new StarStream(scene);
-const starfield = new Starfield(scene);
-scene.add(starfield.points);
 
 // Input
 const input = new InputHandler(simulation, camera, sceneManager.renderer.domElement, theme);
