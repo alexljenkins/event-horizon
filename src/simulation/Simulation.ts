@@ -24,7 +24,7 @@ const _accel = new Vector3();
 
 export class Simulation {
   readonly pool: Pool;
-  private particles: Particles | null = null;
+  particles: Particles | null = null;
   radialTexture: RadialIntensityTexture | null = null;
   diskBrightness = 0;
   diskInnerGlow = 0;

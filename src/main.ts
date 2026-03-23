@@ -8,26 +8,34 @@ import { Simulation } from './simulation/Simulation.ts';
 import { setupDemo } from './simulation/demo.ts';
 import { InputHandler } from './input/InputHandler.ts';
 import { generateTheme } from './theme/ThemeGenerator.ts';
+import { buildGeodesicTemplates } from './simulation/GeodesicTemplates.ts';
 
 // ─── Initialize ────────────────────────────────────────────
 const theme = generateTheme();
-
 const container = document.getElementById('app')!;
 const sceneManager = new SceneManager(container, theme);
-const { scene, camera, bloomPass } = sceneManager;
+const { scene, camera, bloomPass, rayTracer } = sceneManager;
 
-// Scene objects
+// Pre-compute geodesic templates for particle paths
+const templates = buildGeodesicTemplates();
+
+// New particle system (self-managing, GPU-ready)
+const particles = new Particles(templates, theme, scene);
+
+// Simulation — pass particles for disruption emission
+const simulation = new Simulation();
+simulation.particles = particles;
+simulation.radialTexture = rayTracer.radialTexture;
+
+setupDemo(simulation, theme);
+
+// Existing scene objects (BlackHole + AccretionDisk still present for now)
 const blackHole = new BlackHole();
 scene.add(blackHole.group);
 const accretionDisk = new AccretionDisk();
 scene.add(accretionDisk.group);
 const bodies = new Bodies(scene);
-const particles = new Particles(scene);
 const starStream = new StarStream(scene);
-
-// Simulation
-const simulation = new Simulation();
-setupDemo(simulation, theme);
 
 // Input
 const input = new InputHandler(simulation, camera, sceneManager.renderer.domElement, theme);
@@ -46,33 +54,30 @@ let elapsedTime = 0;
 
 function animate(): void {
   requestAnimationFrame(animate);
-
   const now = performance.now();
-  const delta = (now - lastTime) / 1000; // seconds
+  const delta = (now - lastTime) / 1000;
   lastTime = now;
   elapsedTime += delta;
 
-  // Input (hold-to-grow)
   input.update();
-
-  // Physics
   simulation.update(delta);
 
-  // Sync renderers with simulation state
+  // New: update GPU particles and write to radial texture
+  particles.update(delta);
+  particles.writeRadialIntensity(rayTracer.radialTexture);
+
+  // Sync renderers
   bodies.sync(simulation, elapsedTime);
-  particles.sync(simulation);
   starStream.sync(simulation, camera, elapsedTime);
 
-  // Update black hole and accretion disk visuals
+  // Old systems still running (removed in Task 15)
   blackHole.update(simulation.diskInnerGlow, simulation.diskHaloGlow);
   accretionDisk.update(simulation, elapsedTime, camera);
 
-  // Keep bloom soft so the accretion front grows smoothly instead of blowing out.
   bloomPass.strength = simulation.diskBrightness > 0.01 ? 0.08 + simulation.diskBrightness * 0.52 : 0.0;
   bloomPass.radius = 0.92;
   bloomPass.threshold = 0.3;
 
-  // Render with post-processing
   sceneManager.render(simulation.diskBrightness);
 }
 
