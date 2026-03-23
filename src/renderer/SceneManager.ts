@@ -4,9 +4,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { LensingShader } from './shaders/lensingShader.ts';
-
-import { BH_RADIUS } from '../constants.ts';
+import { LensingWarpShader } from './shaders/lensingWarpShader.ts';
+import { RayTracer } from './RayTracer.ts';
 
 export class SceneManager {
   readonly scene: THREE.Scene;
@@ -17,9 +16,12 @@ export class SceneManager {
   readonly bloomPass: UnrealBloomPass;
   readonly lensingPass: ShaderPass;
 
+  private readonly rayTracer: RayTracer;
   private autoRotateStopped = false;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, rayTracer: RayTracer) {
+    this.rayTracer = rayTracer;
+
     // Scene
     this.scene = new THREE.Scene();
 
@@ -80,9 +82,10 @@ export class SceneManager {
     const renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(renderPass);
 
-    // Gravitational lensing pass
-    this.lensingPass = new ShaderPass(LensingShader);
-    this.lensingPass.uniforms['uStrength'].value = 0.65;
+    // Gravitational lensing + ray-trace compositing pass
+    this.lensingPass = new ShaderPass(LensingWarpShader);
+    this.lensingPass.uniforms['uCenter'].value = new THREE.Vector2(0.5, 0.5);
+    this.lensingPass.uniforms['tRayTrace'].value = rayTracer.renderTarget.texture;
     this.composer.addPass(this.lensingPass);
 
     // Bloom
@@ -105,32 +108,37 @@ export class SceneManager {
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
     this.bloomPass.resolution.set(w / 2, h / 2);
+    this.rayTracer.resize(w, h);
   };
 
-  /** Update lensing shader with black hole's projected screen position and brightness */
+  /** Update lensing shader with black hole's projected screen position and warp strength */
   updateLensing(brightness: number): void {
-    const bhScreenPos = new THREE.Vector3(0, 0, 0).project(this.camera);
-    // Convert from NDC (-1..1) to UV (0..1)
-    this.lensingPass.uniforms['uCenter'].value.set(
-      bhScreenPos.x * 0.5 + 0.5,
-      bhScreenPos.y * 0.5 + 0.5
-    );
-
-    // Compute apparent radius on screen
-    const bhWorldRadius = BH_RADIUS;
-    const edgePoint = new THREE.Vector3(bhWorldRadius, 0, 0).project(this.camera);
-    const centerNDC = new THREE.Vector3(0, 0, 0).project(this.camera);
-    const apparentRadius = Math.abs(edgePoint.x - centerNDC.x) * 0.5;
-    
-    // Scale the lensing radius so the shadow appears slightly smaller,
-    // allowing the disk's inner edge to be the primary boundary.
-    this.lensingPass.uniforms['uRadius'].value = Math.max(apparentRadius * 0.92, 0.005);
-    this.lensingPass.uniforms['uBrightness'].value = brightness;
+    const hasActivity = this.rayTracer.radialTexture.hasActivity();
+    this.lensingPass.uniforms['uStrength'].value = hasActivity ? 1.5 : 0.8;
+    const dist = this.camera.position.length();
+    this.lensingPass.uniforms['uRadius'].value = 30 / dist;
   }
 
   render(brightness: number = 0): void {
     this.controls.update();
+
+    // 1. Ray-trace the BH layer first
+    this.rayTracer.render(this.renderer);
+
+    // 2. Update ray-trace texture reference
+    this.lensingPass.uniforms['tRayTrace'].value = this.rayTracer.renderTarget.texture;
+
+    // 3. Project BH origin to screen space for warp center
+    const bhScreen = new THREE.Vector3(0, 0, 0).project(this.camera);
+    this.lensingPass.uniforms['uCenter'].value.set(
+      (bhScreen.x + 1) / 2,
+      (bhScreen.y + 1) / 2
+    );
+
+    // 4. Update warp strength
     this.updateLensing(brightness);
+
+    // 5. EffectComposer renders: RenderPass(scene) → LensingWarpShader → Bloom
     this.composer.render();
   }
 }
