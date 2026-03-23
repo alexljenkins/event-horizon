@@ -10,13 +10,17 @@ export const StarShader = {
 
   vertexShader: /* glsl */ `
     attribute vec3 iColor;
+    attribute float iLuminosityDrain;
     varying vec3 vColor;
     varying vec3 vWorldPos;
     varying vec3 vLocalPos;
+    varying float vLuminosityDrain;
 
     void main() {
       vColor = iColor;
-      vec4 worldPos = modelMatrix * instanceMatrix * vec4(position, 1.0);
+      vLuminosityDrain = iLuminosityDrain;
+      float scaleFactor = 1.0 - iLuminosityDrain * 0.6;
+      vec4 worldPos = modelMatrix * instanceMatrix * vec4(position * scaleFactor, 1.0);
 
       vLocalPos = position;
       vWorldPos = worldPos.xyz;
@@ -32,6 +36,7 @@ export const StarShader = {
     varying vec3 vColor;
     varying vec3 vWorldPos;
     varying vec3 vLocalPos;
+    varying float vLuminosityDrain;
 
     // 3D Noise function
     vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -100,23 +105,32 @@ export const StarShader = {
     }
 
     void main() {
+      // Slow plasma animation as star dies
+      float effectiveTime = uTime * (1.0 - vLuminosityDrain * 0.8);
+
       // Animated noise for the star's surface (plasma)
-      float n1 = snoise(vLocalPos * 3.0 - uTime * 0.5);
-      float n2 = snoise(vLocalPos * 8.0 + uTime);
+      float n1 = snoise(vLocalPos * 3.0 - effectiveTime * 0.5);
+      float n2 = snoise(vLocalPos * 8.0 + effectiveTime);
       float plasma = n1 * 0.6 + n2 * 0.4;
-      
+
       // Map noise to brightness
       float brightness = smoothstep(-0.5, 0.5, plasma);
-      
+
       // Base color with plasma variation
       vec3 starColor = mix(vColor * 0.62, vec3(1.0), brightness * 0.28);
 
       // As it approaches the black hole, it gets stretched/heated and turns more orange/red
       float distToBH = length(vWorldPos - uBlackHolePos);
       float heatFactor = smoothstep(uRocheLimit * 2.5, uRocheLimit * 0.8, distToBH);
-      
+
       // Keep stars luminous, but let the accretion disk dominate.
       starColor += vec3(1.0, 0.55, 0.16) * heatFactor * 0.3;
+
+      // Dim the star as luminosity is drained
+      starColor *= (1.0 - vLuminosityDrain);
+
+      // At high drain, shift toward dark red/ember
+      starColor = mix(starColor, vec3(0.3, 0.05, 0.0), smoothstep(0.8, 1.0, vLuminosityDrain));
 
       gl_FragColor = vec4(starColor, 1.0);
     }

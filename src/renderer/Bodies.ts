@@ -17,6 +17,7 @@ export class Bodies {
   private planetColors: Float32Array;
   private planetDisruptions: Float32Array;
   private starColors: Float32Array;
+  private starDrains: Float32Array;
 
   // Screen-readable glows for stars.
   private bodyAuras: THREE.Sprite[] = [];
@@ -32,6 +33,7 @@ export class Bodies {
     this.planetColors = new Float32Array(MAX_INSTANCES * 3);
     this.planetDisruptions = new Float32Array(MAX_INSTANCES);
     this.starColors = new Float32Array(50 * 3);
+    this.starDrains = new Float32Array(50);
     planetGeo.setAttribute(
       'iColor',
       new THREE.InstancedBufferAttribute(this.planetColors, 3).setUsage(THREE.DynamicDrawUsage)
@@ -43,6 +45,10 @@ export class Bodies {
     starGeo.setAttribute(
       'iColor',
       new THREE.InstancedBufferAttribute(this.starColors, 3).setUsage(THREE.DynamicDrawUsage)
+    );
+    starGeo.setAttribute(
+      'iLuminosityDrain',
+      new THREE.InstancedBufferAttribute(this.starDrains, 1).setUsage(THREE.DynamicDrawUsage)
     );
 
     // Planets — custom shader for rocky texture and tidal heating
@@ -112,6 +118,7 @@ export class Bodies {
         this.starColors[starColorOffset] = color.r;
         this.starColors[starColorOffset + 1] = color.g;
         this.starColors[starColorOffset + 2] = color.b;
+        this.starDrains[starIdx] = body.luminosityDrain;
         starIdx++;
       }
 
@@ -165,6 +172,7 @@ export class Bodies {
     if (starIdx > 0) {
       this.starMesh.instanceMatrix.needsUpdate = true;
       (this.starMesh.geometry.getAttribute('iColor') as THREE.InstancedBufferAttribute).needsUpdate = true;
+      (this.starMesh.geometry.getAttribute('iLuminosityDrain') as THREE.InstancedBufferAttribute).needsUpdate = true;
     }
 
     // Hide unused auras
