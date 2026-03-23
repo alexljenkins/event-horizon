@@ -19,6 +19,7 @@ export function generateTheme(seed?: number): Theme {
     return (state >>> 0) / 0xffffffff;
   };
 
+  rand(); // warm-up to avoid near-identical hues for small integer seeds
   const baseHue = rand() * 360;
   // Complementary hue: roughly opposite, with a slight random offset
   const complementaryHue = (baseHue + 150 + rand() * 60) % 360;

@@ -18,7 +18,7 @@ export const DEFAULT_PLANET_MASS = 1.0;
 export const ORBIT_FRACTION_MIN = 0.94; // Fraction of circular velocity
 export const ORBIT_FRACTION_MAX = 1.03;
 export const CCW_BIAS = 0.7; // Probability of CCW orbit
-export const MAX_ACTIVE_STARS = 4; // Keep the black hole as the dominant spectacle
+export const MAX_ACTIVE_STARS = 4; // increased from 2 for richer multi-star scenes
 
 // ─── Hold-to-Grow ──────────────────────────────────────────
 export const HOLD_THRESHOLD_MS = 200; // ms before growth begins
@@ -52,8 +52,8 @@ export const POOL_SIZE = 1000;
 export const MAX_DISTANCE = 500; // Escape cull distance
 export const MAX_DISK_AGE = 900; // 15s hard cap for disk particles
 
-// ─── Rendering ─────────────────────────────────────────────
-export const RS = 30;
+// ── Schwarzschild radii (in world units, relative to BH_RADIUS) ──
+export const RS = 30; // Schwarzschild radius (world units)
 export const PHOTON_SPHERE = 1.5 * RS;
 export const ISCO_RADIUS = 3.0 * RS;
 export const RING3_RADIUS = 4.0 * RS;

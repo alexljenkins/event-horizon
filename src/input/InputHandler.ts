@@ -37,6 +37,10 @@ export class InputHandler {
 
   private hintHidden = false;
 
+  private blueGiantColor: THREE.Color;
+  private mainSeqColor: THREE.Color;
+  private redDwarfColor: THREE.Color;
+
   constructor(
     simulation: Simulation,
     camera: THREE.PerspectiveCamera,
@@ -47,6 +51,15 @@ export class InputHandler {
     this.camera = camera;
     this.domElement = domElement;
     this.theme = theme;
+
+    // Pre-allocate Color instances for star type lerping
+    this.blueGiantColor = new THREE.Color().setHSL(
+      ((this.theme.complementaryHue + 210) % 360) / 360, 0.6, 0.82
+    );
+    this.mainSeqColor = new THREE.Color().setHSL(this.theme.baseHue / 360, 0.15, 0.95);
+    this.redDwarfColor = new THREE.Color().setHSL(
+      ((this.theme.complementaryHue + 20) % 360) / 360, 0.75, 0.60
+    );
 
     domElement.addEventListener('mousedown', this.onMouseDown);
     domElement.addEventListener('mouseup', this.onMouseUp);
@@ -189,20 +202,13 @@ export class InputHandler {
       // Different star types based on size — use theme-derived bright colors
       if (body.radius > MAX_PLANET_RADIUS * 0.8) {
         // Blue giant: bright, shifted toward complementary hue
-        const blueGiant = new THREE.Color().setHSL(
-          ((this.theme.complementaryHue + 210) % 360) / 360, 0.6, 0.82
-        );
-        body.color.lerp(blueGiant, 0.05);
+        body.color.lerp(this.blueGiantColor, 0.05);
       } else if (body.radius > MAX_PLANET_RADIUS * 0.5) {
         // Yellow/White main sequence: near-white with base hue tint
-        const mainSeq = new THREE.Color().setHSL(this.theme.baseHue / 360, 0.15, 0.95);
-        body.color.lerp(mainSeq, 0.05);
+        body.color.lerp(this.mainSeqColor, 0.05);
       } else {
         // Red dwarf: warm, deep tone from complementary hue
-        const redDwarf = new THREE.Color().setHSL(
-          ((this.theme.complementaryHue + 20) % 360) / 360, 0.75, 0.60
-        );
-        body.color.lerp(redDwarf, 0.05);
+        body.color.lerp(this.redDwarfColor, 0.05);
       }
       body.heat = 0.42;
       body.luminosity = Math.min(0.72, 0.44 + growTime * 0.05);
