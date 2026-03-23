@@ -46,6 +46,12 @@ export function setupDemo(simulation: Simulation, theme: Theme): void {
       return;
     }
 
+    if (demo === 'showcase') {
+      spawnPlanet(simulation, theme);
+      spawnStar(simulation, theme);
+      return;
+    }
+
     if (demo === 'accretion') {
       spawnAccretionShowcase(simulation, theme);
     }
