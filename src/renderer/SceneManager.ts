@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { LensingWarpShader } from './shaders/lensingWarpShader.ts';
 import { RayTracer } from './RayTracer.ts';
+import type { Theme } from '../theme/ThemeGenerator.ts';
 
 export class SceneManager {
   readonly scene: THREE.Scene;
@@ -15,12 +16,11 @@ export class SceneManager {
   readonly composer: EffectComposer;
   readonly bloomPass: UnrealBloomPass;
   readonly lensingPass: ShaderPass;
+  readonly rayTracer: RayTracer;
 
-  private readonly rayTracer: RayTracer;
   private autoRotateStopped = false;
 
-  constructor(container: HTMLElement, rayTracer: RayTracer) {
-    this.rayTracer = rayTracer;
+  constructor(container: HTMLElement, theme: Theme) {
 
     // Scene
     this.scene = new THREE.Scene();
@@ -43,6 +43,9 @@ export class SceneManager {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     container.appendChild(this.renderer.domElement);
+
+    // Ray-tracer — created here so it can use the real renderer
+    this.rayTracer = new RayTracer(this.renderer, theme);
 
     // Controls — orbit only, no pan
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -85,7 +88,7 @@ export class SceneManager {
     // Gravitational lensing + ray-trace compositing pass
     this.lensingPass = new ShaderPass(LensingWarpShader);
     this.lensingPass.uniforms['uCenter'].value = new THREE.Vector2(0.5, 0.5);
-    this.lensingPass.uniforms['tRayTrace'].value = rayTracer.renderTarget.texture;
+    this.lensingPass.uniforms['tRayTrace'].value = this.rayTracer.renderTarget.texture;
     this.composer.addPass(this.lensingPass);
 
     // Bloom

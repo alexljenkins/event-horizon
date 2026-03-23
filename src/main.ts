@@ -1,5 +1,4 @@
 import { SceneManager } from './renderer/SceneManager.ts';
-import { RayTracer } from './renderer/RayTracer.ts';
 import { BlackHole } from './renderer/BlackHole.ts';
 import { AccretionDisk } from './renderer/AccretionDisk.ts';
 import { Bodies } from './renderer/Bodies.ts';
@@ -9,20 +8,12 @@ import { Simulation } from './simulation/Simulation.ts';
 import { setupDemo } from './simulation/demo.ts';
 import { InputHandler } from './input/InputHandler.ts';
 import { generateTheme } from './theme/ThemeGenerator.ts';
-import { WebGLRenderer } from 'three';
 
 // ─── Initialize ────────────────────────────────────────────
 const theme = generateTheme();
 
 const container = document.getElementById('app')!;
-
-// Bootstrap renderer early so RayTracer can size its render target
-const bootstrapRenderer = new WebGLRenderer();
-bootstrapRenderer.setSize(window.innerWidth, window.innerHeight);
-const rayTracer = new RayTracer(bootstrapRenderer, theme);
-bootstrapRenderer.dispose();
-
-const sceneManager = new SceneManager(container, rayTracer);
+const sceneManager = new SceneManager(container, theme);
 const { scene, camera, bloomPass } = sceneManager;
 
 // Scene objects
