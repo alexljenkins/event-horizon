@@ -15,9 +15,8 @@ import {
   MAX_PLANET_RADIUS,
   STAR_THRESHOLD_RADIUS,
   STAR_CHANCE_PER_FRAME,
-  PLANET_COLORS,
-  STAR_COLORS,
 } from '../constants.ts';
+import { randomPlanetColor, randomStarColor, type Theme } from '../theme/ThemeGenerator.ts';
 
 const _raycaster = new THREE.Raycaster();
 const _mouse = new THREE.Vector2();
@@ -29,6 +28,7 @@ export class InputHandler {
   private simulation: Simulation;
   private camera: THREE.PerspectiveCamera;
   private domElement: HTMLElement;
+  private theme: Theme;
 
   private isHolding = false;
   private holdStartTime = 0;
@@ -40,11 +40,13 @@ export class InputHandler {
   constructor(
     simulation: Simulation,
     camera: THREE.PerspectiveCamera,
-    domElement: HTMLElement
+    domElement: HTMLElement,
+    theme: Theme
   ) {
     this.simulation = simulation;
     this.camera = camera;
     this.domElement = domElement;
+    this.theme = theme;
 
     domElement.addEventListener('mousedown', this.onMouseDown);
     domElement.addEventListener('mouseup', this.onMouseUp);
@@ -88,7 +90,7 @@ export class InputHandler {
     this.holdSpawnPos.copy(_intersection);
 
     // Pick color
-    const colorHex = PLANET_COLORS[Math.floor(Math.random() * PLANET_COLORS.length)];
+    const colorHex = randomPlanetColor(this.theme).getHex();
 
     // Spawn planet (initially held/pinned)
     const body = this.simulation.spawnBody(
@@ -170,8 +172,7 @@ export class InputHandler {
     if (body.radius >= STAR_THRESHOLD_RADIUS && body.type !== 'star') {
       if (this.simulation.canSpawnStar(body) && Math.random() < STAR_CHANCE_PER_FRAME) {
         body.type = 'star';
-        const starColor = STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)];
-        body.color.setHex(starColor);
+        body.color.copy(randomStarColor(this.theme));
         body.luminosity = 0.42;
       }
     }
@@ -185,16 +186,23 @@ export class InputHandler {
       body.heat = t * 0.03;
       body.luminosity = Math.max(body.luminosity, 0.02);
     } else if (body.type === 'star') {
-      // Different star types based on size
+      // Different star types based on size — use theme-derived bright colors
       if (body.radius > MAX_PLANET_RADIUS * 0.8) {
-        // Blue giant
-        body.color.lerp(new THREE.Color(0x88bbff), 0.05);
+        // Blue giant: bright, shifted toward complementary hue
+        const blueGiant = new THREE.Color().setHSL(
+          ((this.theme.complementaryHue + 210) % 360) / 360, 0.6, 0.82
+        );
+        body.color.lerp(blueGiant, 0.05);
       } else if (body.radius > MAX_PLANET_RADIUS * 0.5) {
-        // Yellow/White main sequence
-        body.color.lerp(new THREE.Color(0xffffee), 0.05);
+        // Yellow/White main sequence: near-white with base hue tint
+        const mainSeq = new THREE.Color().setHSL(this.theme.baseHue / 360, 0.15, 0.95);
+        body.color.lerp(mainSeq, 0.05);
       } else {
-        // Red dwarf
-        body.color.lerp(new THREE.Color(0xff6644), 0.05);
+        // Red dwarf: warm, deep tone from complementary hue
+        const redDwarf = new THREE.Color().setHSL(
+          ((this.theme.complementaryHue + 20) % 360) / 360, 0.75, 0.60
+        );
+        body.color.lerp(redDwarf, 0.05);
       }
       body.heat = 0.42;
       body.luminosity = Math.min(0.72, 0.44 + growTime * 0.05);

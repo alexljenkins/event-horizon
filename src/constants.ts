@@ -18,7 +18,7 @@ export const DEFAULT_PLANET_MASS = 1.0;
 export const ORBIT_FRACTION_MIN = 0.94; // Fraction of circular velocity
 export const ORBIT_FRACTION_MAX = 1.03;
 export const CCW_BIAS = 0.7; // Probability of CCW orbit
-export const MAX_ACTIVE_STARS = 2; // Keep the black hole as the dominant spectacle
+export const MAX_ACTIVE_STARS = 4; // Keep the black hole as the dominant spectacle
 
 // ─── Hold-to-Grow ──────────────────────────────────────────
 export const HOLD_THRESHOLD_MS = 200; // ms before growth begins
@@ -53,19 +53,15 @@ export const MAX_DISTANCE = 500; // Escape cull distance
 export const MAX_DISK_AGE = 900; // 15s hard cap for disk particles
 
 // ─── Rendering ─────────────────────────────────────────────
-export const PLANET_COLORS = [
-  0x1a2436, // dark blue
-  0x1f2f2a, // deep green
-  0x2b3138, // charcoal blue-grey
-  0x332b2b, // muted dark brown-red
-  0x232833, // slate
-  0x263225, // dark moss
-  0x2e2a36, // dark lavender grey
-];
-
-export const STAR_COLORS = [
-  0xfff1d4, // white
-  0xffd894, // yellow
-  0xcfe1ff, // blue-white
-  0xffb876, // orange
-];
+export const RS = 30;
+export const PHOTON_SPHERE = 1.5 * RS;
+export const ISCO_RADIUS = 3.0 * RS;
+export const RING3_RADIUS = 4.0 * RS;
+export const RING4_RADIUS = 5.0 * RS;
+export const RING5_RADIUS = 6.0 * RS;
+export const DISK_INNER_EDGE = PHOTON_SPHERE;
+export const DISK_OUTER_EDGE = RING5_RADIUS * 1.5;
+export const MAX_PARTICLES = 500_000;
+export const PARTICLE_BYTES = 32;
+export const RAY_STEPS = 120;
+export const RAY_INCLINATION = 15;

@@ -7,8 +7,11 @@ import { StarStream } from './renderer/StarStream.ts';
 import { Simulation } from './simulation/Simulation.ts';
 import { setupDemo } from './simulation/demo.ts';
 import { InputHandler } from './input/InputHandler.ts';
+import { generateTheme } from './theme/ThemeGenerator.ts';
 
 // ─── Initialize ────────────────────────────────────────────
+const theme = generateTheme();
+
 const container = document.getElementById('app')!;
 const sceneManager = new SceneManager(container);
 const { scene, camera, bloomPass } = sceneManager;
@@ -24,10 +27,10 @@ const starStream = new StarStream(scene);
 
 // Simulation
 const simulation = new Simulation();
-setupDemo(simulation);
+setupDemo(simulation, theme);
 
 // Input
-const input = new InputHandler(simulation, camera, sceneManager.renderer.domElement);
+const input = new InputHandler(simulation, camera, sceneManager.renderer.domElement, theme);
 
 // ─── Hint auto-hide ────────────────────────────────────────
 setTimeout(() => {
