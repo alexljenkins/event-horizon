@@ -25,6 +25,8 @@ export interface CelestialBody {
   trailPhase: number;
   /** Source star poolIndex for ribbon rendering; -1 = not a star stream particle */
   streamId: number;
+  /** 0–1 progress of star light being drained into BH. 0 = full brightness, 1 = dead. */
+  luminosityDrain: number;
 }
 
 export function resetBody(body: CelestialBody): void {
@@ -47,6 +49,7 @@ export function resetBody(body: CelestialBody): void {
   body.heat = 0;
   body.trailPhase = 0;
   body.streamId = -1;
+  body.luminosityDrain = 0;
 }
 
 export function createBody(index: number): CelestialBody {
@@ -71,5 +74,6 @@ export function createBody(index: number): CelestialBody {
     heat: 0,
     trailPhase: Math.random() * Math.PI * 2,
     streamId: -1,
+    luminosityDrain: 0,
   };
 }
