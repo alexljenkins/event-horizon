@@ -3,26 +3,19 @@ import {
   ROCHE_BASE,
   ROCHE_SCALE,
   DISRUPTION_RATE,
-  MAX_FRAGMENTS,
-  FRAGMENT_SPREAD_MIN,
-  FRAGMENT_SPREAD_MAX,
   SCHWARZSCHILD_RADIUS,
-  DISK_CAPTURE_RADIUS,
-  DISK_PERTURBATION,
-  DISK_TRANSITION_AGE,
-  MAX_DISK_AGE,
   MU,
 } from '../constants.ts';
 import type { CelestialBody } from './Body.ts';
 import type { Pool } from './Pool.ts';
-import { computeGravity } from './gravity.ts';
+import type { Particles } from '../renderer/Particles.ts';
 
-const _accel = new Vector3();
 const _radial = new Vector3();
 const _tangent = new Vector3();
 const _normal = new Vector3();
-const _offset = new Vector3();
 const _fallback = new Vector3(0, 1, 0);
+const _spawnPos = new Vector3();
+const _spawnVel = new Vector3();
 
 export interface AccretionFeed {
   mass: number;
@@ -32,11 +25,6 @@ export interface AccretionFeed {
 
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
-}
-
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = clamp01((x - edge0) / (edge1 - edge0));
-  return t * t * (3 - 2 * t);
 }
 
 function getOrbitFrame(body: CelestialBody): void {
@@ -54,71 +42,6 @@ function getOrbitFrame(body: CelestialBody): void {
   _normal.crossVectors(_tangent, _radial).normalize();
 }
 
-function spawnStreamParticles(
-  body: CelestialBody,
-  pool: Pool,
-  massLoss: number,
-  depth: number
-): void {
-  getOrbitFrame(body);
-
-  const isStar = body.type === 'star';
-  const spawnCount = 1;
-  const inwardSpeed = Math.sqrt(MU / Math.max(body.position.length(), 1));
-
-  for (let i = 0; i < spawnCount; i++) {
-    const frag = pool.acquire();
-    if (!frag) break;
-
-    const along = 0.0;
-    const inwardOffset = body.radius * (isStar ? 0.42 : 0.34);
-    const tangentialLag = body.radius * (isStar ? 0.16 : 0.08);
-    const thickness = isStar ? body.radius * 0.01 : body.radius * 0.03;
-
-    frag.position.copy(body.position);
-    // Emit from inside the BH-facing side of the body, not from outside it.
-    frag.position.addScaledVector(_radial, -inwardOffset);
-    frag.position.addScaledVector(_tangent, -tangentialLag);
-    frag.position.addScaledVector(_normal, (Math.random() - 0.5) * thickness);
-
-    const jitter =
-      FRAGMENT_SPREAD_MIN + Math.random() * (FRAGMENT_SPREAD_MAX - FRAGMENT_SPREAD_MIN);
-    _offset
-      .copy(_tangent)
-      .multiplyScalar((Math.random() - 0.5) * (isStar ? jitter * 0.06 : jitter * 0.1))
-      .addScaledVector(_normal, (Math.random() - 0.5) * (isStar ? jitter * 0.02 : jitter * 0.05));
-
-    frag.velocity.copy(body.velocity);
-    frag.velocity.addScaledVector(
-      _radial,
-      -inwardSpeed * (isStar ? 0.24 + depth * 0.42 : 0.18 + depth * 0.48)
-    );
-    frag.velocity.add(_offset);
-
-    computeGravity(frag.position, _accel);
-    frag.acceleration.copy(_accel);
-
-    frag.mass = Math.max(0.002, massLoss);
-    frag.radius = Math.max(isStar ? 0.38 : 0.3, body.radius * (isStar ? 0.045 : 0.04));
-    frag.type = isStar || depth > 0.18 ? 'disk' : 'fragment';
-    frag.color.copy(body.color);
-    if (isStar) {
-      frag.color.lerp(body.color.clone().setRGB(1.0, 0.72, 0.3), 0.45);
-    }
-    frag.opacity = isStar ? 0.9 : 0.55;
-    frag.intact = false;
-    frag.age = 0;
-    frag.held = false;
-    frag.spawnPulse = 0;
-    frag.disruptionProgress = depth;
-    frag.massTransferRate = body.massTransferRate;
-    frag.luminosity = isStar ? 0.88 : 0.08 + depth * 0.08;
-    frag.heat = body.heat;
-    frag.trailPhase = body.trailPhase + along * Math.PI * 0.6;
-    frag.streamId = isStar ? body.poolIndex : -1;
-  }
-}
-
 /** The distance at which this body will be tidally disrupted. */
 export function rocheLimit(body: CelestialBody): number {
   return ROCHE_BASE - body.radius * ROCHE_SCALE;
@@ -126,10 +49,12 @@ export function rocheLimit(body: CelestialBody): number {
 
 /**
  * Strip matter from a body as it crosses its Roche limit.
+ * Emits stripped mass as GPU particles instead of CPU-side fragment bodies.
  */
 export function checkDisruption(
   body: CelestialBody,
   pool: Pool,
+  particles: Particles,
   dt: number
 ): AccretionFeed | null {
   if (!body.intact || body.type === 'fragment' || body.type === 'disk') return null;
@@ -163,7 +88,35 @@ export function checkDisruption(
   body.spawnPulse = Math.max(body.spawnPulse, depth * 0.18);
   body.trailPhase += dt * (isStar ? 1.8 : 1.1);
 
-  spawnStreamParticles(body, pool, massLoss, depth);
+  // Emit GPU particles for stripped matter
+  getOrbitFrame(body);
+  const ejectionSpeed = Math.sqrt(MU / Math.max(r, 1)) * (0.08 + depth * 0.18);
+  const heat = isStar ? 0.42 + depth * 0.5 : 0.12 + depth * 0.3;
+
+  // Emit a handful of particles proportional to disruption depth
+  const emitCount = Math.max(1, Math.round(1 + depth * 3));
+  for (let i = 0; i < emitCount; i++) {
+    // Random point on planet surface
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const sinPhi = Math.sin(phi);
+    _spawnPos.set(
+      Math.cos(theta) * sinPhi,
+      Math.cos(phi),
+      Math.sin(theta) * sinPhi
+    ).multiplyScalar(body.radius).add(body.position);
+
+    // Surface normal for ejection direction (pointing away from body centre)
+    _spawnVel.copy(_spawnPos).sub(body.position).normalize();
+    // Add body velocity + outward ejection impulse + small tangential jitter
+    _spawnVel
+      .multiplyScalar(ejectionSpeed * (0.5 + Math.random() * 0.8))
+      .add(body.velocity)
+      .addScaledVector(_tangent, (Math.random() - 0.5) * ejectionSpeed * 0.3)
+      .addScaledVector(_normal, (Math.random() - 0.5) * ejectionSpeed * 0.1);
+
+    particles.emit(_spawnPos, _spawnVel, heat * (0.7 + Math.random() * 0.6));
+  }
 
   const preLossMass = body.mass;
   body.mass = Math.max(0, body.mass - massLoss);
@@ -189,55 +142,6 @@ export function checkDisruption(
   return {
     mass: massLoss * (isStar ? 0.78 : 0.55),
     luminosity: isStar ? 1.0 : 0.12,
-    sourceRadius: r,
-  };
-}
-
-/**
- * Evolve debris into a flattened, accreting stream.
- */
-export function updateFragmentLifecycle(body: CelestialBody, dt: number): AccretionFeed | null {
-  if (body.type !== 'fragment' && body.type !== 'disk') return null;
-
-  if (body.type === 'fragment' && body.age >= DISK_TRANSITION_AGE) {
-    body.type = 'disk';
-    body.luminosity = Math.max(body.luminosity, 0.26);
-    body.opacity = Math.max(body.opacity, 0.45);
-  }
-
-  getOrbitFrame(body);
-
-  const r = body.position.length();
-  const capture = 1 - smoothstep(SCHWARZSCHILD_RADIUS * 1.1, DISK_CAPTURE_RADIUS, r);
-  const flattenStrength = body.type === 'disk' ? 7.5 : 4.5;
-
-  body.velocity.y += (-body.position.y * flattenStrength - body.velocity.y * 1.8) * dt;
-  body.velocity.addScaledVector(_radial, -(3.5 + capture * 12.0) * dt);
-
-  const swirl = Math.sin(body.trailPhase + body.age * 0.08) * DISK_PERTURBATION;
-  body.velocity.addScaledVector(_tangent, swirl * dt * 0.6);
-  body.velocity.addScaledVector(_normal, swirl * dt * 0.15);
-
-  body.disruptionProgress = Math.min(1, body.disruptionProgress + dt * (body.type === 'disk' ? 0.9 : 0.45));
-  body.heat = Math.max(0, body.heat - dt * 0.22);
-  body.luminosity = Math.max(0, body.luminosity - dt * (body.type === 'disk' ? 0.035 : 0.02));
-  body.radius *= 1 - dt * (body.type === 'disk' ? 0.12 : 0.05);
-
-  const life = clamp01(1 - body.age / MAX_DISK_AGE);
-  const glowFloor = body.type === 'disk' ? 0.12 : 0.1;
-  body.opacity = Math.max(0, glowFloor + body.luminosity * 0.75 + capture * 0.2) * life;
-
-  const captureFraction = dt * (0.08 + capture * (body.type === 'disk' ? 1.1 : 0.85));
-  const capturedMass = Math.min(body.mass, body.mass * captureFraction);
-  body.mass = Math.max(0, body.mass - capturedMass);
-
-  if (capturedMass <= 1e-4) {
-    return null;
-  }
-
-  return {
-    mass: capturedMass,
-    luminosity: Math.min(1, body.luminosity + capture * 0.7 + (body.type === 'disk' ? 0.18 : 0)),
     sourceRadius: r,
   };
 }

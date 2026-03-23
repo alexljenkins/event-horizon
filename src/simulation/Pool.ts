@@ -16,12 +16,7 @@ export class Pool {
   }
 
   acquire(): CelestialBody | null {
-    if (this.freeIndices.length === 0) {
-      // Pool exhausted — recycle oldest disk particle
-      const recycled = this.recycleOldestDisk();
-      if (!recycled) return null;
-      return recycled;
-    }
+    if (this.freeIndices.length === 0) return null;
 
     const idx = this.freeIndices.pop()!;
     const body = this.bodies[idx];
@@ -35,34 +30,6 @@ export class Pool {
     if (!body.active) return;
     body.active = false;
     this.freeIndices.push(body.poolIndex);
-  }
-
-  private recycleOldestDisk(): CelestialBody | null {
-    let oldest: CelestialBody | null = null;
-    let oldestAge = -1;
-
-    for (const body of this.bodies) {
-      if (body.active && body.type === 'disk' && body.age > oldestAge) {
-        oldest = body;
-        oldestAge = body.age;
-      }
-    }
-
-    // Fallback: recycle oldest fragment
-    if (!oldest) {
-      for (const body of this.bodies) {
-        if (body.active && body.type === 'fragment' && body.age > oldestAge) {
-          oldest = body;
-          oldestAge = body.age;
-        }
-      }
-    }
-
-    if (oldest) {
-      this.release(oldest);
-      return this.acquire();
-    }
-    return null;
   }
 
   /** Iterate over all active bodies */

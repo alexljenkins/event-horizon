@@ -4,7 +4,6 @@ import {
   MAX_SUBSTEPS,
   SCHWARZSCHILD_RADIUS,
   MAX_DISTANCE,
-  MAX_DISK_AGE,
   DISK_INNER,
   DISK_OUTER,
   BRIGHTNESS_RATE,
@@ -16,13 +15,15 @@ import {
 } from '../constants.ts';
 import { Pool } from './Pool.ts';
 import { verletStep, computeGravity } from './gravity.ts';
-import { type AccretionFeed, checkDisruption, updateFragmentLifecycle } from './disruption.ts';
+import { type AccretionFeed, checkDisruption } from './disruption.ts';
 import type { CelestialBody } from './Body.ts';
+import type { Particles } from '../renderer/Particles.ts';
 
 const _accel = new Vector3();
 
 export class Simulation {
   readonly pool: Pool;
+  private particles: Particles | null = null;
   diskBrightness = 0;
   diskInnerGlow = 0;
   diskMidGlow = 0;
@@ -38,8 +39,11 @@ export class Simulation {
   // Bodies to release after iteration (avoids concurrent modification)
   private toRelease: CelestialBody[] = [];
 
-  constructor() {
+  constructor(particles?: Particles) {
     this.pool = new Pool();
+    if (particles) {
+      this.particles = particles;
+    }
   }
 
   update(frameDelta: number): void {
@@ -121,12 +125,6 @@ export class Simulation {
       // Update age
       body.age++;
 
-      // Fragment lifecycle (fragment → disk transition + smooth accretion)
-      const debrisFeed = updateFragmentLifecycle(body, dt);
-      if (debrisFeed) {
-        this.feedAccretion(debrisFeed);
-      }
-
       if (!body.active) return;
 
       const r = body.position.length();
@@ -134,8 +132,8 @@ export class Simulation {
       // Consumed by black hole
       if (r < SCHWARZSCHILD_RADIUS) {
         this.feedAccretion({
-          mass: body.mass * (body.type === 'star' ? 0.9 : body.type === 'disk' ? 0.55 : 0.15),
-          luminosity: body.type === 'star' ? 1.0 : body.type === 'disk' ? 0.42 : 0.12,
+          mass: body.mass * (body.type === 'star' ? 0.9 : 0.15),
+          luminosity: body.type === 'star' ? 1.0 : 0.12,
           sourceRadius: SCHWARZSCHILD_RADIUS,
         });
         this.toRelease.push(body);
@@ -148,17 +146,6 @@ export class Simulation {
         return;
       }
 
-      // Disk particle lifespan cap
-      if (body.type === 'disk' && body.age > MAX_DISK_AGE) {
-        this.toRelease.push(body);
-        return;
-      }
-
-      if ((body.type === 'fragment' || body.type === 'disk') && (body.mass < 0.002 || body.radius < 0.05 || body.opacity < 0.01)) {
-        this.toRelease.push(body);
-        return;
-      }
-
       if (body.type === 'star' && r < DISK_OUTER) {
         this.feedAccretion({
           mass: body.mass * dt * (0.002 + Math.max(0, 1 - r / DISK_OUTER) * 0.008),
@@ -167,19 +154,13 @@ export class Simulation {
         });
       }
 
-      if (body.type === 'disk' && r < DISK_OUTER) {
-        this.feedAccretion({
-          mass: body.mass * dt * 0.014,
-          luminosity: Math.max(0.2, body.luminosity),
-          sourceRadius: r,
-        });
-      }
-
       // Check tidal disruption (planets/stars only)
       if (body.type === 'planet' || body.type === 'star') {
-        const disruptionFeed = checkDisruption(body, this.pool, dt);
-        if (disruptionFeed) {
-          this.feedAccretion(disruptionFeed);
+        if (this.particles) {
+          const disruptionFeed = checkDisruption(body, this.pool, this.particles, dt);
+          if (disruptionFeed) {
+            this.feedAccretion(disruptionFeed);
+          }
         }
       }
     });

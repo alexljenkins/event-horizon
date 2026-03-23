@@ -48,7 +48,7 @@ export const ACCRETION_RELAX_SPEED = 28; // How quickly the front drifts back ou
 export const MAX_DISK_BRIGHTNESS = 0.54; // Epic but still below total bloom washout
 
 // ─── Performance ───────────────────────────────────────────
-export const POOL_SIZE = 1000;
+export const POOL_SIZE = 100;
 export const MAX_DISTANCE = 500; // Escape cull distance
 export const MAX_DISK_AGE = 900; // 15s hard cap for disk particles
 
