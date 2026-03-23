@@ -5,6 +5,8 @@ import { StreamShader } from './shaders/streamShader.ts';
 
 /** Max stream particles across all active streams */
 const MAX_STREAM_PARTICLES = 1024;
+/** Segments per light-drain streamer ribbon */
+const DRAIN_STREAMER_SEGMENTS = 24;
 /** Two vertices (left + right) per particle, plus room for source-star caps */
 const MAX_VERTICES = MAX_STREAM_PARTICLES * 2 + 8;
 /** Six indices (two triangles) per ribbon segment */
@@ -15,6 +17,11 @@ const MAX_GAP_DIST_SQ = 35 * 35;
 const _tangent = new THREE.Vector3();
 const _toCamera = new THREE.Vector3();
 const _perp = new THREE.Vector3();
+const _bezierPt = new THREE.Vector3();
+const _p0 = new THREE.Vector3();
+const _p1 = new THREE.Vector3();
+const _p2 = new THREE.Vector3();
+const _p3 = new THREE.Vector3();
 
 export class StarStream {
   readonly mesh: THREE.Mesh;
@@ -58,6 +65,7 @@ export class StarStream {
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
+        uStreamerIntensity: { value: 0.0 },
       },
       vertexShader: StreamShader.vertexShader,
       fragmentShader: StreamShader.fragmentShader,
@@ -194,6 +202,97 @@ export class StarStream {
         }
       }
     }
+
+    // ── Light-drain streamers: star → black hole ──────────────
+    let maxDrain = 0;
+    sim.pool.forEachActive((body) => {
+      if (body.type !== 'star' || body.luminosityDrain <= 0 || !body.active) return;
+      if (vertIdx + (DRAIN_STREAMER_SEGMENTS + 1) * 2 > MAX_VERTICES) return;
+
+      maxDrain = Math.max(maxDrain, body.luminosityDrain);
+
+      // Cubic bezier: star → BH (origin)
+      // p0 = star position, p3 = origin
+      // Control points add a slight perpendicular bulge for visual curvature
+      _p0.copy(body.position);
+      _p3.set(0, 0, 0);
+
+      // Perpendicular bulge direction (cross with up or camera-up)
+      _p1.copy(_p0).multiplyScalar(0.65);
+      _p2.copy(_p0).multiplyScalar(0.3);
+      // Offset control points slightly perpendicular to the line
+      const bulge = body.position.length() * 0.18;
+      const bx = -body.position.y;
+      const by = body.position.x;
+      const bLen = Math.sqrt(bx * bx + by * by);
+      if (bLen > 1e-4) {
+        _p1.x += (bx / bLen) * bulge;
+        _p1.y += (by / bLen) * bulge;
+        _p2.x += (bx / bLen) * bulge * 0.5;
+        _p2.y += (by / bLen) * bulge * 0.5;
+      }
+
+      const opacity = body.luminosityDrain;
+      // Use the body's color for the streamer
+      const starColor = body.color;
+
+      const segCount = DRAIN_STREAMER_SEGMENTS;
+      let prevVertIdx = -1;
+
+      for (let i = 0; i <= segCount; i++) {
+        if (vertIdx + 2 > MAX_VERTICES) break;
+
+        const tSeg = i / segCount;
+        // Cubic bezier evaluation
+        const u = 1 - tSeg;
+        const uu = u * u;
+        const tt = tSeg * tSeg;
+        _bezierPt.set(
+          uu * u * _p0.x + 3 * uu * tSeg * _p1.x + 3 * u * tt * _p2.x + tt * tSeg * _p3.x,
+          uu * u * _p0.y + 3 * uu * tSeg * _p1.y + 3 * u * tt * _p2.y + tt * tSeg * _p3.y,
+          uu * u * _p0.z + 3 * uu * tSeg * _p1.z + 3 * u * tt * _p2.z + tt * tSeg * _p3.z,
+        );
+
+        // Tangent approximation (finite difference)
+        if (i < segCount) {
+          const tNext = (i + 1) / segCount;
+          const un = 1 - tNext;
+          const uun = un * un;
+          const ttn = tNext * tNext;
+          _tangent.set(
+            uun * un * _p0.x + 3 * uun * tNext * _p1.x + 3 * un * ttn * _p2.x + ttn * tNext * _p3.x,
+            uun * un * _p0.y + 3 * uun * tNext * _p1.y + 3 * un * ttn * _p2.y + ttn * tNext * _p3.y,
+            uun * un * _p0.z + 3 * uun * tNext * _p1.z + 3 * un * ttn * _p2.z + ttn * tNext * _p3.z,
+          ).sub(_bezierPt);
+        }
+        // else _tangent keeps its last value
+        if (_tangent.lengthSq() < 1e-8) _tangent.set(1, 0, 0);
+        _tangent.normalize();
+
+        _toCamera.subVectors(camPos, _bezierPt);
+        _perp.crossVectors(_tangent, _toCamera);
+        if (_perp.lengthSq() < 1e-6) _perp.set(-_tangent.z, 0, _tangent.x);
+        _perp.normalize();
+
+        // Width tapers from thick at star to thin near BH
+        const taperT = 1 - tSeg; // 1 at star, 0 at BH
+        const width = Math.max(0.4, body.radius * 0.5 * taperT * (0.4 + body.luminosityDrain));
+        const segOpacity = opacity * (0.25 + taperT * 0.75);
+
+        this.writePair(vertIdx, _bezierPt, _perp, width, tSeg, starColor, segOpacity);
+
+        if (prevVertIdx >= 0 && idxIdx + 6 <= MAX_INDICES) {
+          this.writeQuad(idxIdx, prevVertIdx, vertIdx);
+          idxIdx += 6;
+        }
+
+        prevVertIdx = vertIdx;
+        vertIdx += 2;
+      }
+    });
+
+    // Boost shader brightness when drain streamers are active
+    this.material.uniforms['uStreamerIntensity'].value = maxDrain;
 
     // ── Upload ────────────────────────────────────────────────
     this.geometry.setDrawRange(0, idxIdx);

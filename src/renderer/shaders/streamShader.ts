@@ -16,6 +16,7 @@ export const StreamShader = {
 
   fragmentShader: /* glsl */ `
     uniform float uTime;
+    uniform float uStreamerIntensity;
 
     varying vec2 vUv;
     varying vec3 vColor;
@@ -39,6 +40,10 @@ export const StreamShader = {
 
       // Brighten the core toward white
       vec3 color = vColor * (0.65 + core * 0.7);
+
+      // Boost brightness for light-drain streamers
+      color *= (1.0 + uStreamerIntensity * 2.0);
+
       gl_FragColor = vec4(color, alpha);
     }
   `,

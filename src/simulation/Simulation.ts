@@ -15,15 +15,17 @@ import {
 } from '../constants.ts';
 import { Pool } from './Pool.ts';
 import { verletStep, computeGravity } from './gravity.ts';
-import { type AccretionFeed, checkDisruption } from './disruption.ts';
+import { type AccretionFeed, checkDisruption, updateStarLightDrain } from './disruption.ts';
 import type { CelestialBody } from './Body.ts';
 import type { Particles } from '../renderer/Particles.ts';
+import type { RadialIntensityTexture } from '../renderer/RadialIntensityTexture.ts';
 
 const _accel = new Vector3();
 
 export class Simulation {
   readonly pool: Pool;
   private particles: Particles | null = null;
+  radialTexture: RadialIntensityTexture | null = null;
   diskBrightness = 0;
   diskInnerGlow = 0;
   diskMidGlow = 0;
@@ -162,6 +164,11 @@ export class Simulation {
             this.feedAccretion(disruptionFeed);
           }
         }
+      }
+
+      // Light-drain siphon for stars approaching the black hole
+      if (body.type === 'star' && this.radialTexture) {
+        updateStarLightDrain(body, this.radialTexture, dt);
       }
     });
 

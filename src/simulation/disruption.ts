@@ -5,10 +5,13 @@ import {
   DISRUPTION_RATE,
   SCHWARZSCHILD_RADIUS,
   MU,
+  DISK_INNER_EDGE,
+  DISK_OUTER_EDGE,
 } from '../constants.ts';
 import type { CelestialBody } from './Body.ts';
 import type { Pool } from './Pool.ts';
 import type { Particles } from '../renderer/Particles.ts';
+import type { RadialIntensityTexture } from '../renderer/RadialIntensityTexture.ts';
 
 const _radial = new Vector3();
 const _tangent = new Vector3();
@@ -144,4 +147,46 @@ export function checkDisruption(
     luminosity: isStar ? 1.0 : 0.12,
     sourceRadius: r,
   };
+}
+
+/**
+ * Siphon light from a star as it approaches the black hole.
+ * Drives body.luminosityDrain from 0 → 1 and writes a cascade pulse
+ * to the radial intensity texture.
+ */
+export function updateStarLightDrain(
+  body: CelestialBody,
+  radialTex: RadialIntensityTexture,
+  dt: number,
+): void {
+  if (body.type !== 'star' || !body.active || body.held) return;
+
+  const dist = body.position.length();
+  const captureThreshold = rocheLimit(body) * 1.5; // stars affected at larger distance
+
+  if (dist > captureThreshold) return;
+
+  // Drain rate increases as star gets closer (quadratic)
+  const proximity = 1 - (dist / captureThreshold);
+  const drainRate = proximity * proximity * 2.0 * dt;
+  body.luminosityDrain = Math.min(1, body.luminosityDrain + drainRate);
+
+  // Write cascade to radial texture — fast sweep from outer to inner
+  const cascadeProgress = body.luminosityDrain;
+  // cascadeRadius sweeps inward as drain progresses
+  const cascadeRadius = DISK_OUTER_EDGE - cascadeProgress * (DISK_OUTER_EDGE - DISK_INNER_EDGE);
+  const cascadeWidth = (DISK_OUTER_EDGE - DISK_INNER_EDGE) * 0.15;
+
+  // Write a gaussian pulse at the cascade front
+  for (let i = 0; i < 20; i++) {
+    const r = cascadeRadius + (i - 10) * (cascadeWidth / 10);
+    const gaussian = Math.exp(-0.5 * ((i - 10) / 3) ** 2);
+    radialTex.addHeatAtRadius(r, DISK_INNER_EDGE, DISK_OUTER_EDGE, gaussian * 0.5 * drainRate);
+  }
+
+  // Star fully drained — deactivate
+  if (body.luminosityDrain >= 1) {
+    body.active = false;
+    body.radius = 0;
+  }
 }
