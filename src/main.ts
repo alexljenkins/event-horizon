@@ -1,6 +1,4 @@
 import { SceneManager } from './renderer/SceneManager.ts';
-import { BlackHole } from './renderer/BlackHole.ts';
-import { AccretionDisk } from './renderer/AccretionDisk.ts';
 import { Bodies } from './renderer/Bodies.ts';
 import { Particles } from './renderer/Particles.ts';
 import { StarStream } from './renderer/StarStream.ts';
@@ -29,11 +27,7 @@ simulation.radialTexture = rayTracer.radialTexture;
 
 setupDemo(simulation, theme);
 
-// Existing scene objects (BlackHole + AccretionDisk still present for now)
-const blackHole = new BlackHole();
-scene.add(blackHole.group);
-const accretionDisk = new AccretionDisk();
-scene.add(accretionDisk.group);
+// Scene objects
 const bodies = new Bodies(scene);
 const starStream = new StarStream(scene);
 
@@ -69,10 +63,6 @@ function animate(): void {
   // Sync renderers
   bodies.sync(simulation, elapsedTime);
   starStream.sync(simulation, camera, elapsedTime);
-
-  // Old systems still running (removed in Task 15)
-  blackHole.update(simulation.diskInnerGlow, simulation.diskHaloGlow);
-  accretionDisk.update(simulation, elapsedTime, camera);
 
   bloomPass.strength = simulation.diskBrightness > 0.01 ? 0.08 + simulation.diskBrightness * 0.52 : 0.0;
   bloomPass.radius = 0.92;
