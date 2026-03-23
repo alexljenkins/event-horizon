@@ -117,7 +117,7 @@ export class SceneManager {
   /** Update lensing shader with black hole's projected screen position and warp strength */
   updateLensing(brightness: number): void {
     const hasActivity = this.rayTracer.radialTexture.hasActivity();
-    this.lensingPass.uniforms['uStrength'].value = hasActivity ? 1.5 : 0.8;
+    this.lensingPass.uniforms['uStrength'].value = hasActivity ? 1.5 : 0.0;
     const dist = this.camera.position.length();
     this.lensingPass.uniforms['uRadius'].value = 30 / dist;
   }

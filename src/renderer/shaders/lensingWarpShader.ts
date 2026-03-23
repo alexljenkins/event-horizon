@@ -33,23 +33,23 @@ export const LensingWarpShader = {
 
       // Gravitational lensing warp for pixels outside half the BH radius
       vec2 warpedUv = vUv;
-      if (dist > uRadius * 0.5) {
+      float insideBH = 0.0;
+      float warpFactor = 0.0;
+      if (uStrength > 0.0 && dist > uRadius * 0.5) {
         float normDist = dist / uRadius;
-        float warpFactor = uStrength / (normDist * normDist);
-        // Smoothstep to prevent artifacts at edges
-        float blend = smoothstep(uRadius * 0.5, uRadius * 1.5, dist);
-        warpFactor *= (1.0 - blend);
-        warpedUv = vUv + dir * warpFactor * 0.01;
+        warpFactor = uStrength / (normDist * normDist);
+        warpFactor *= smoothstep(uRadius * 0.5, uRadius * 2.0, dist);
       }
+      if (uStrength > 0.0) {
+        insideBH = 1.0 - smoothstep(uRadius * 0.4, uRadius * 0.6, dist);
+      }
+      warpedUv = vUv + dir * warpFactor * 0.01;
 
       // Sample scene texture at warped UV
       vec4 sceneColor = texture2D(tDiffuse, warpedUv);
 
       // Sample ray-trace texture at original UV (already geometrically correct)
       vec4 rayColor = texture2D(tRayTrace, vUv);
-
-      // Inside-BH occlusion mask
-      float insideBH = 1.0 - smoothstep(uRadius * 0.4, uRadius * 0.6, dist);
 
       // Dim scene objects inside the BH
       sceneColor.rgb *= (1.0 - insideBH);

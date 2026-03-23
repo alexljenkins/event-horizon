@@ -36,14 +36,14 @@ export class RadialIntensityTexture {
 
   /** Per-frame update: apply temporal decay, mark texture for upload. */
   update(): void {
+    if (!this.dirty) return; // skip decay/upload when nothing changed
     for (let i = 0; i < TEX_WIDTH; i++) {
       this.data[i] *= this.decayRate;
-      if (this.data[i] < 0.001) {
-        this.data[i] = 0;
-      }
+      if (this.data[i] < 0.001) this.data[i] = 0;
     }
     this.texture.needsUpdate = true;
-    this.dirty = false;
+    // Check if all values decayed to zero
+    if (!this.hasActivity()) this.dirty = false;
   }
 
   /** Returns true if any texel has nonzero intensity (> 0.001). */
