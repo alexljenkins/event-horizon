@@ -10,16 +10,21 @@ export const PlanetShader = {
 
   vertexShader: /* glsl */ `
     attribute vec3 iColor;
+    attribute float iDisruption;
     varying vec3 vColor;
     varying vec3 vWorldPos;
     varying vec3 vNormal;
     varying vec3 vLocalPos;
+    varying vec3 vObjectPos;
+    varying float vDisruption;
 
     void main() {
       vColor = iColor;
+      vDisruption = iDisruption;
       vec4 worldPos = modelMatrix * instanceMatrix * vec4(position, 1.0);
       vNormal = normalize((modelMatrix * instanceMatrix * vec4(normal, 0.0)).xyz);
 
+      vObjectPos = position;
       vLocalPos = position;
       vWorldPos = worldPos.xyz;
       gl_Position = projectionMatrix * viewMatrix * worldPos;
@@ -33,8 +38,39 @@ export const PlanetShader = {
     varying vec3 vColor;
     varying vec3 vWorldPos;
     varying vec3 vNormal;
+    varying vec3 vObjectPos;
+    varying float vDisruption;
+
+    // 3D hash-based value noise
+    float hash3(vec3 p) {
+      p = fract(p * vec3(127.1, 311.7, 74.7));
+      p += dot(p, p.zyx + 31.32);
+      return fract((p.x + p.y) * p.z);
+    }
+
+    float snoise(vec3 p) {
+      vec3 i = floor(p);
+      vec3 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(
+          mix(hash3(i + vec3(0,0,0)), hash3(i + vec3(1,0,0)), f.x),
+          mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x),
+          f.y
+        ),
+        mix(
+          mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x),
+          mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x),
+          f.y
+        ),
+        f.z
+      ) * 2.0 - 1.0;
+    }
 
     void main() {
+      float noise = snoise(vObjectPos * 3.0);
+      if (noise < vDisruption * 1.2 - 0.2) discard;
+
       float distToBH = length(vWorldPos - uBlackHolePos);
       vec3 dirToBH = normalize(uBlackHolePos - vWorldPos);
       vec3 normal = normalize(vNormal);

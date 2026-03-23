@@ -15,6 +15,7 @@ export class Bodies {
   private planetMat: THREE.ShaderMaterial;
   private starMat: THREE.ShaderMaterial;
   private planetColors: Float32Array;
+  private planetDisruptions: Float32Array;
   private starColors: Float32Array;
 
   // Screen-readable glows for stars.
@@ -29,10 +30,15 @@ export class Bodies {
     const planetGeo = new THREE.SphereGeometry(1, 32, 32);
     const starGeo = planetGeo.clone();
     this.planetColors = new Float32Array(MAX_INSTANCES * 3);
+    this.planetDisruptions = new Float32Array(MAX_INSTANCES);
     this.starColors = new Float32Array(50 * 3);
     planetGeo.setAttribute(
       'iColor',
       new THREE.InstancedBufferAttribute(this.planetColors, 3).setUsage(THREE.DynamicDrawUsage)
+    );
+    planetGeo.setAttribute(
+      'iDisruption',
+      new THREE.InstancedBufferAttribute(this.planetDisruptions, 1).setUsage(THREE.DynamicDrawUsage)
     );
     starGeo.setAttribute(
       'iColor',
@@ -94,6 +100,7 @@ export class Bodies {
         this.planetColors[planetColorOffset] = color.r;
         this.planetColors[planetColorOffset + 1] = color.g;
         this.planetColors[planetColorOffset + 2] = color.b;
+        this.planetDisruptions[planetIdx] = body.disruptionProgress;
         planetIdx++;
       } else if (type === 'star') {
         if (starIdx >= 50) return;
@@ -151,6 +158,7 @@ export class Bodies {
     if (planetIdx > 0) {
       this.planetMesh.instanceMatrix.needsUpdate = true;
       (this.planetMesh.geometry.getAttribute('iColor') as THREE.InstancedBufferAttribute).needsUpdate = true;
+      (this.planetMesh.geometry.getAttribute('iDisruption') as THREE.InstancedBufferAttribute).needsUpdate = true;
     }
 
     this.starMesh.count = starIdx;
