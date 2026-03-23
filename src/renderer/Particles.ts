@@ -1,44 +1,86 @@
 import * as THREE from 'three';
-import type { Simulation } from '../simulation/Simulation.ts';
-import { POOL_SIZE } from '../constants.ts';
+import type { Theme } from '../theme/ThemeGenerator.ts';
+import type { GeodesicTemplate } from '../simulation/GeodesicTemplates.ts';
+import { findNearestTemplate } from '../simulation/GeodesicTemplates.ts';
 import { ParticleShader } from './shaders/particleShader.ts';
-
-const MAX_PARTICLES = POOL_SIZE;
+import type { RadialIntensityTexture } from './RadialIntensityTexture.ts';
+import {
+  MAX_PARTICLES,
+  RS,
+  DISK_INNER_EDGE,
+  DISK_OUTER_EDGE,
+} from '../constants.ts';
 
 export class Particles {
   readonly particlePoints: THREE.Points;
 
-  private particlePositions: Float32Array;
-  private particleColors: Float32Array;
-  private particleSizes: Float32Array;
-  private particleAlphas: Float32Array;
+  // Per-particle state arrays
+  private positions: Float32Array;       // x, y, z  ×3
+  private velocities: Float32Array;      // vx, vy, vz  ×3
+  private ages: Float32Array;
+  private heats: Float32Array;
+  private templateIndices: Uint32Array;
+  private templateProgress: Float32Array;
+  private jitterOffsets: Float32Array;   // jx, jy, jz  ×3
+  private colors: Float32Array;          // r, g, b  ×3
+  private sizes: Float32Array;
+  private alphas: Float32Array;
+  private active: Uint8Array;
 
-  constructor(scene: THREE.Scene) {
-    // ─── Fragment/Disk Particles ──────────────────────────
-    this.particlePositions = new Float32Array(MAX_PARTICLES * 3);
-    this.particleColors = new Float32Array(MAX_PARTICLES * 3);
-    this.particleSizes = new Float32Array(MAX_PARTICLES);
-    this.particleAlphas = new Float32Array(MAX_PARTICLES);
+  private freeList: number[];
+  private activeCount: number = 0;
 
-    const particleGeo = new THREE.BufferGeometry();
-    particleGeo.setAttribute(
+  private templates: GeodesicTemplate[];
+  private theme: Theme;
+
+  constructor(templates: GeodesicTemplate[], theme: Theme, scene: THREE.Scene) {
+    this.templates = templates;
+    this.theme = theme;
+
+    // Allocate typed arrays
+    this.positions = new Float32Array(MAX_PARTICLES * 3);
+    this.velocities = new Float32Array(MAX_PARTICLES * 3);
+    this.ages = new Float32Array(MAX_PARTICLES);
+    this.heats = new Float32Array(MAX_PARTICLES);
+    this.templateIndices = new Uint32Array(MAX_PARTICLES);
+    this.templateProgress = new Float32Array(MAX_PARTICLES);
+    this.jitterOffsets = new Float32Array(MAX_PARTICLES * 3);
+    this.colors = new Float32Array(MAX_PARTICLES * 3);
+    this.sizes = new Float32Array(MAX_PARTICLES);
+    this.alphas = new Float32Array(MAX_PARTICLES);
+    this.active = new Uint8Array(MAX_PARTICLES);
+
+    // Initialize all positions off-screen
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      this.positions[i * 3 + 1] = -10000;
+    }
+
+    // Build free list reversed so pop() yields indices from front of buffer
+    this.freeList = new Array(MAX_PARTICLES);
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      this.freeList[i] = MAX_PARTICLES - 1 - i;
+    }
+
+    // Build BufferGeometry
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute(
       'position',
-      new THREE.BufferAttribute(this.particlePositions, 3).setUsage(THREE.DynamicDrawUsage)
+      new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage)
     );
-    particleGeo.setAttribute(
+    geo.setAttribute(
       'color',
-      new THREE.BufferAttribute(this.particleColors, 3).setUsage(THREE.DynamicDrawUsage)
+      new THREE.BufferAttribute(this.colors, 3).setUsage(THREE.DynamicDrawUsage)
     );
-    particleGeo.setAttribute(
+    geo.setAttribute(
       'size',
-      new THREE.BufferAttribute(this.particleSizes, 1).setUsage(THREE.DynamicDrawUsage)
+      new THREE.BufferAttribute(this.sizes, 1).setUsage(THREE.DynamicDrawUsage)
     );
-    particleGeo.setAttribute(
+    geo.setAttribute(
       'alpha',
-      new THREE.BufferAttribute(this.particleAlphas, 1).setUsage(THREE.DynamicDrawUsage)
+      new THREE.BufferAttribute(this.alphas, 1).setUsage(THREE.DynamicDrawUsage)
     );
 
-    const particleMat = new THREE.ShaderMaterial({
+    const mat = new THREE.ShaderMaterial({
       vertexShader: ParticleShader.vertexShader,
       fragmentShader: ParticleShader.fragmentShader,
       vertexColors: true,
@@ -48,45 +90,147 @@ export class Particles {
       depthTest: true,
     });
 
-    this.particlePoints = new THREE.Points(particleGeo, particleMat);
+    this.particlePoints = new THREE.Points(geo, mat);
     this.particlePoints.frustumCulled = false;
     scene.add(this.particlePoints);
   }
 
-  sync(sim: Simulation): void {
-    let particleIdx = 0;
+  emit(position: THREE.Vector3, velocity: THREE.Vector3, heat: number): boolean {
+    if (this.freeList.length === 0) return false;
 
-    sim.pool.forEachActive((body) => {
-      if (body.type !== 'fragment' && body.type !== 'disk') return;
-      if (body.streamId >= 0) return; // rendered as ribbon by StarStream
-      if (particleIdx >= MAX_PARTICLES) return;
+    const idx = this.freeList.pop()!;
 
-      const i3 = particleIdx * 3;
-      this.particlePositions[i3] = body.position.x;
-      this.particlePositions[i3 + 1] = body.position.y;
-      this.particlePositions[i3 + 2] = body.position.z;
+    // Find nearest geodesic template based on horizontal radius
+    const radius = Math.sqrt(position.x * position.x + position.z * position.z);
+    const template = findNearestTemplate(this.templates, radius);
+    const templateIdx = this.templates.indexOf(template);
 
-      const brightness = body.opacity;
-      this.particleColors[i3] = body.color.r * brightness;
-      this.particleColors[i3 + 1] = body.color.g * brightness;
-      this.particleColors[i3 + 2] = body.color.b * brightness;
+    const i3 = idx * 3;
+    this.positions[i3] = position.x;
+    this.positions[i3 + 1] = position.y;
+    this.positions[i3 + 2] = position.z;
 
-      const isDisk = body.type === 'disk';
-      this.particleSizes[particleIdx] = body.radius * (isDisk ? 9 : 6);
-      this.particleAlphas[particleIdx] = Math.min(
-        1,
-        brightness * (isDisk ? 0.9 + body.luminosity * 0.5 : 0.75)
-      );
+    this.velocities[i3] = velocity.x;
+    this.velocities[i3 + 1] = velocity.y;
+    this.velocities[i3 + 2] = velocity.z;
 
-      particleIdx++;
-    });
+    this.ages[idx] = 0;
+    this.heats[idx] = heat;
+    this.active[idx] = 1;
+    this.templateIndices[idx] = templateIdx >= 0 ? templateIdx : 0;
+    this.templateProgress[idx] = 0;
 
-    // Update particle draw range
-    const particleGeo = this.particlePoints.geometry;
-    particleGeo.setDrawRange(0, particleIdx);
-    particleGeo.attributes['position'].needsUpdate = true;
-    particleGeo.attributes['color'].needsUpdate = true;
-    particleGeo.attributes['size'].needsUpdate = true;
-    particleGeo.attributes['alpha'].needsUpdate = true;
+    // Random jitter offsets: ±4 for x/z, ±2 for y
+    this.jitterOffsets[i3] = (Math.random() * 2 - 1) * 4;
+    this.jitterOffsets[i3 + 1] = (Math.random() * 2 - 1) * 2;
+    this.jitterOffsets[i3 + 2] = (Math.random() * 2 - 1) * 4;
+
+    // Initial color from theme ramp (outer/dark = index 0)
+    const c = this.theme.ramp[0];
+    this.colors[i3] = c.r;
+    this.colors[i3 + 1] = c.g;
+    this.colors[i3 + 2] = c.b;
+
+    // Size 2–4 random, alpha 1.0
+    this.sizes[idx] = 2 + Math.random() * 2;
+    this.alphas[idx] = 1.0;
+
+    this.activeCount++;
+    return true;
+  }
+
+  update(dt: number): void {
+    const geo = this.particlePoints.geometry;
+
+    for (let idx = 0; idx < MAX_PARTICLES; idx++) {
+      if (!this.active[idx]) continue;
+
+      this.ages[idx] += dt;
+      this.templateProgress[idx] += dt;
+
+      const tIdx = this.templateIndices[idx];
+      const template = this.templates[tIdx];
+      const pointStep = Math.floor(this.templateProgress[idx] * 2);
+
+      const i3 = idx * 3;
+
+      if (template && pointStep < template.points.length) {
+        const tp = template.points[pointStep];
+
+        // Jitter decays as particle progresses through template
+        const jitterDecay = Math.max(0, 1 - this.templateProgress[idx] / (template.points.length * 0.5 + 1));
+        this.positions[i3] = tp.x + this.jitterOffsets[i3] * jitterDecay;
+        this.positions[i3 + 1] = tp.y + this.jitterOffsets[i3 + 1] * jitterDecay;
+        this.positions[i3 + 2] = tp.z + this.jitterOffsets[i3 + 2] * jitterDecay;
+      }
+
+      // Heat decay
+      this.heats[idx] *= 0.995;
+
+      // Color from theme ramp based on heat
+      const heatClamped = Math.max(0, Math.min(1, this.heats[idx]));
+      const rampIdx = Math.floor(heatClamped * 7);
+      const rampFrac = heatClamped * 7 - rampIdx;
+      const rampLow = this.theme.ramp[rampIdx];
+      const rampHigh = this.theme.ramp[Math.min(7, rampIdx + 1)];
+      this.colors[i3] = rampLow.r + (rampHigh.r - rampLow.r) * rampFrac;
+      this.colors[i3 + 1] = rampLow.g + (rampHigh.g - rampLow.g) * rampFrac;
+      this.colors[i3 + 2] = rampLow.b + (rampHigh.b - rampLow.b) * rampFrac;
+
+      // Size shrinks with age
+      this.sizes[idx] = Math.max(0.5, this.sizes[idx] * 0.999 - dt * 0.05);
+
+      // Alpha fades
+      this.alphas[idx] = Math.max(0, this.alphas[idx] - dt * 0.3);
+
+      // Check radius for event-horizon capture
+      const px = this.positions[i3];
+      const py = this.positions[i3 + 1];
+      const pz = this.positions[i3 + 2];
+      const r2 = px * px + py * py + pz * pz;
+      const r = Math.sqrt(r2);
+
+      const pastTemplateEnd = !template || pointStep >= template.points.length;
+      const captured = r < RS;
+      const faded = this.alphas[idx] <= 0;
+
+      if (captured || pastTemplateEnd || faded) {
+        this.active[idx] = 0;
+        this.freeList.push(idx);
+        this.activeCount--;
+        // Move off-screen
+        this.positions[i3] = 0;
+        this.positions[i3 + 1] = -10000;
+        this.positions[i3 + 2] = 0;
+        this.alphas[idx] = 0;
+      }
+    }
+
+    geo.attributes['position'].needsUpdate = true;
+    geo.attributes['color'].needsUpdate = true;
+    geo.attributes['size'].needsUpdate = true;
+    geo.attributes['alpha'].needsUpdate = true;
+  }
+
+  writeRadialIntensity(radialTex: RadialIntensityTexture): void {
+    for (let idx = 0; idx < MAX_PARTICLES; idx++) {
+      if (!this.active[idx]) continue;
+
+      const i3 = idx * 3;
+      const py = this.positions[i3 + 1];
+
+      // Only particles near the disk plane
+      if (Math.abs(py) >= 5) continue;
+
+      const px = this.positions[i3];
+      const pz = this.positions[i3 + 2];
+      const r = Math.sqrt(px * px + pz * pz);
+
+      radialTex.addHeatAtRadius(r, DISK_INNER_EDGE, DISK_OUTER_EDGE, this.heats[idx] * 0.1);
+    }
+  }
+
+  get count(): number {
+    return this.activeCount;
   }
 }
