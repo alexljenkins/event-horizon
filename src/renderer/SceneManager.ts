@@ -1,0 +1,136 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { LensingShader } from './shaders/lensingShader.ts';
+
+import { BH_RADIUS } from '../constants.ts';
+
+export class SceneManager {
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly controls: OrbitControls;
+  readonly composer: EffectComposer;
+  readonly bloomPass: UnrealBloomPass;
+  readonly lensingPass: ShaderPass;
+
+  private autoRotateStopped = false;
+
+  constructor(container: HTMLElement) {
+    // Scene
+    this.scene = new THREE.Scene();
+
+    // Camera — angled view looking at origin
+    this.camera = new THREE.PerspectiveCamera(
+      60,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      10000
+    );
+    this.camera.position.set(0, 40, 100);
+    this.camera.lookAt(0, 0, 0);
+
+    // Renderer
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor(0x000000, 1);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.95;
+    container.appendChild(this.renderer.domElement);
+
+    // Controls — orbit only, no pan
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enablePan = false;
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.05;
+    this.controls.minDistance = 60;
+    this.controls.maxDistance = 250;
+    this.controls.autoRotate = true;
+    this.controls.autoRotateSpeed = 0.3;
+    // Only allow right-click / middle-click for orbit
+    this.controls.mouseButtons = {
+      LEFT: null as unknown as THREE.MOUSE,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.ROTATE,
+    };
+    // Touch: two-finger rotate, pinch zoom
+    this.controls.touches = {
+      ONE: null as unknown as THREE.TOUCH,
+      TWO: THREE.TOUCH.DOLLY_ROTATE,
+    };
+
+    // Stop auto-rotate on first interaction
+    const stopAutoRotate = () => {
+      if (!this.autoRotateStopped) {
+        this.controls.autoRotate = false;
+        this.autoRotateStopped = true;
+      }
+    };
+    this.renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) stopAutoRotate();
+    });
+    this.renderer.domElement.addEventListener('wheel', stopAutoRotate);
+
+    // Post-processing
+    this.composer = new EffectComposer(this.renderer);
+    const renderPass = new RenderPass(this.scene, this.camera);
+    this.composer.addPass(renderPass);
+
+    // Gravitational lensing pass
+    this.lensingPass = new ShaderPass(LensingShader);
+    this.lensingPass.uniforms['uStrength'].value = 0.65;
+    this.composer.addPass(this.lensingPass);
+
+    // Bloom
+    const bloomResolution = new THREE.Vector2(
+      window.innerWidth / 2,
+      window.innerHeight / 2
+    );
+    this.bloomPass = new UnrealBloomPass(bloomResolution, 0.5, 0.8, 0.2);
+    this.composer.addPass(this.bloomPass);
+
+    // Resize handler
+    window.addEventListener('resize', this.onResize);
+  }
+
+  private onResize = (): void => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    this.bloomPass.resolution.set(w / 2, h / 2);
+  };
+
+  /** Update lensing shader with black hole's projected screen position and brightness */
+  updateLensing(brightness: number): void {
+    const bhScreenPos = new THREE.Vector3(0, 0, 0).project(this.camera);
+    // Convert from NDC (-1..1) to UV (0..1)
+    this.lensingPass.uniforms['uCenter'].value.set(
+      bhScreenPos.x * 0.5 + 0.5,
+      bhScreenPos.y * 0.5 + 0.5
+    );
+
+    // Compute apparent radius on screen
+    const bhWorldRadius = BH_RADIUS;
+    const edgePoint = new THREE.Vector3(bhWorldRadius, 0, 0).project(this.camera);
+    const centerNDC = new THREE.Vector3(0, 0, 0).project(this.camera);
+    const apparentRadius = Math.abs(edgePoint.x - centerNDC.x) * 0.5;
+    
+    // Scale the lensing radius so the shadow appears slightly smaller,
+    // allowing the disk's inner edge to be the primary boundary.
+    this.lensingPass.uniforms['uRadius'].value = Math.max(apparentRadius * 0.92, 0.005);
+    this.lensingPass.uniforms['uBrightness'].value = brightness;
+  }
+
+  render(brightness: number = 0): void {
+    this.controls.update();
+    this.updateLensing(brightness);
+    this.composer.render();
+  }
+}
