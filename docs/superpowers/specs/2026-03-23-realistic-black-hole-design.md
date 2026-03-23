@@ -52,7 +52,9 @@ Integrated via **leapfrog (symplectic) integration** at 100–150 steps per pixe
 
 **Fixed viewing inclination**: The ray-tracer always renders from ~15–20° off the equatorial plane (billboard style). The camera's orbit controls rotate the Three.js scene around the BH, but the BH itself always faces the viewer. This guarantees the rings always look full and dramatic regardless of camera angle.
 
-**Caching optimization**: The ray-traced pass only re-renders when the radial intensity texture changes. When no matter is being disrupted, the cached frame is reused. The geodesic paths themselves never change (fixed camera inclination), only the disk brightness changes.
+**Resolution**: The ray-trace pass runs at **half native resolution** and is upscaled bilinearly. On a 1920×1080 display this means 960×540 ray-trace pixels — a 4× reduction in geodesic work with minimal visual impact since the disk and lensing are smooth, low-frequency effects. High-DPI displays benefit even more.
+
+**Caching optimization**: The ray-traced pass only re-renders when the radial intensity texture changes. A simple **dirty flag** is set whenever the simulation writes to the radial texture (particle accretion or star cascade); cleared after the ray-trace pass runs. When no matter is being disrupted, the cached frame is reused.
 
 **Layer 2 — Three.js scene (standard rendering)**
 
@@ -69,7 +71,9 @@ Planets, stars, GPU particles, star streamers, and the background starfield are 
 
 ### Data Flow: Simulation → Ray-Tracer
 
-The bridge between the particle simulation and the ray-traced disk is a **radial intensity texture** — a 1D texture (256–512 texels) spanning from the event horizon to the outer disk edge. Each texel stores the heat/density at that radius.
+The bridge between the particle simulation and the ray-traced disk is a **radial intensity texture** — a 1D texture (256–512 texels) spanning from the event horizon to the outer disk edge. Each texel stores the heat/density at that radius. Implementation varies by backend:
+- **WebGPU path**: A storage buffer written by the compute pass, then copied to a WebGL texture for the ray-tracer
+- **WebGL2 fallback**: A 1D framebuffer (1×512 render target) that particles are rasterized into as points with additive blending
 
 Each frame:
 1. GPU particle simulation runs (compute pass)
@@ -229,13 +233,19 @@ Maximum 4 stars active simultaneously, each with one active streamer.
 
 ### Architecture: WebGPU Compute Shaders
 
+**Three.js integration strategy**: The current project uses `THREE.WebGLRenderer`. WebGPU compute will run on a **separate WebGPU device** alongside the WebGL context — the compute shaders write particle state to GPU buffers, which are read back into a shared `Float32Array` and uploaded to Three.js `BufferGeometry` attributes each frame. This avoids migrating the entire rendering pipeline to Three.js's experimental `WebGPURenderer` while still getting GPU-accelerated particle physics. The CPU-side readback is a single `mapAsync` call per frame (~0.1ms for 500K particles) — negligible compared to the compute savings.
+
+If `WebGPURenderer` stabilizes in Three.js during development, the architecture can migrate to fully shared buffers with no readback, but this is not a dependency.
+
 Particles live entirely on the GPU in storage buffers. The simulation loop per frame:
 
-1. **Compute pass — Physics**: Each particle's position/velocity is updated. Particles follow their assigned geodesic template path with per-particle jitter applied. Handles collision detection with the disk plane (for accretion) and event horizon (for removal).
+1. **Compute pass — Physics** (WebGPU): Each particle's position/velocity is updated. Particles follow their assigned geodesic template path with per-particle jitter applied. Handles collision detection with the disk plane (for accretion) and event horizon (for removal).
 
-2. **Compute pass — Radial write**: Particles at the disk plane atomically add their heat contribution to a 1D radial buffer (the radial intensity texture source).
+2. **Compute pass — Radial write** (WebGPU): Particles at the disk plane atomically add their heat contribution to a 1D radial buffer (the radial intensity texture source).
 
-3. **Render pass**: Particles rendered as point sprites from the same storage buffer — no CPU readback needed. Size/color driven by age and heat.
+3. **Readback + upload**: Map the particle position/color buffer, copy to Three.js `BufferGeometry` attributes.
+
+4. **Render pass** (Three.js WebGL): Particles rendered as point sprites from the BufferGeometry. Size/color driven by age and heat.
 
 ### Buffer Layout
 
@@ -294,11 +304,11 @@ The fixed-inclination ray-trace and the orbiting scene must be composited so tha
 
 ## Interaction Model
 
-Unchanged from current implementation:
+Mostly unchanged from current implementation, with one adjustment:
 
 - **Click**: Spawn planet at click position (raycasted to XZ plane, minimum distance from BH)
 - **Click + hold**: Planet grows. At radius threshold (~14 units), converts to star
-- **Star cap**: Maximum 4 stars simultaneously
+- **Star cap**: Maximum 4 stars simultaneously (increased from current cap of 2, to support richer multi-object scenes)
 - **Planet cap**: No hard cap — user can spawn freely (GPU particle budget is the practical limit)
 - **Release**: Body gets orbital velocity injection, begins orbiting
 
@@ -317,9 +327,11 @@ src/
       planetShader.ts         — MODIFY: add noise-based dissolution
       starShader.ts           — MODIFY: add dimming/dying behavior
       particleShader.ts       — MODIFY: adapt for GPU buffer input
-    AccretionDisk.ts          — REMOVE: replaced by ray-traced disk
+      streamShader.ts         — MODIFY: update for light-drain streamer visuals
+    AccretionDisk.ts          — REMOVE: replaced by ray-traced disk (diskShader.ts also removed)
     BlackHole.ts              — REMOVE: replaced by ray-tracer
     StarStream.ts             — MODIFY: adapt for star light-drain streamer
+    Starfield.ts              — KEEP: background starfield remains as Three.js points; ray-tracer lenses it via the post-process warp
     Bodies.ts                 — MODIFY: support dissolution uniforms
     Particles.ts              — REWRITE: GPU compute particle system
     SceneManager.ts           — MODIFY: two-layer compositing pipeline
@@ -328,12 +340,13 @@ src/
     disruption.ts             — MODIFY: emit to GPU particle buffer instead of CPU pool
     gravity.ts                — KEEP: still needed for planet/star orbital mechanics
     Body.ts                   — MODIFY: add disruptionProgress, luminosityDrain fields
-    Pool.ts                   — REMOVE: replaced by GPU particle pool
+    Pool.ts                   — MODIFY: remove particle/fragment/disk pooling, keep planet/star body allocation
     GeodesicTemplates.ts      — NEW: pre-computed geodesic path library
   theme/
     ThemeGenerator.ts         — NEW: per-session random color theme
   input/
-    InputHandler.ts           — MODIFY: minor updates for star cap (4)
+    InputHandler.ts           — MODIFY: update star cap (4), use theme colors
+    demo.ts                   — MODIFY: update spawn calls for new theme/color API
   constants.ts                — MODIFY: new physics constants, remove old color arrays
   main.ts                     — MODIFY: init ray-tracer, theme, GPU particles
 ```
