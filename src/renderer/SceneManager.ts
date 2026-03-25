@@ -32,7 +32,7 @@ export class SceneManager {
       0.1,
       10000
     );
-    this.camera.position.set(0, 40, 100);
+    this.camera.position.set(0, 70, 250);
     this.camera.lookAt(0, 0, 0);
 
     // Renderer
@@ -52,8 +52,8 @@ export class SceneManager {
     this.controls.enablePan = false;
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
-    this.controls.minDistance = 60;
-    this.controls.maxDistance = 250;
+    this.controls.minDistance = 80;
+    this.controls.maxDistance = 500;
     this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 0.3;
     // Only allow right-click / middle-click for orbit

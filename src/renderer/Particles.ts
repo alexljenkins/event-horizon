@@ -21,6 +21,7 @@ export class Particles {
   private heats: Float32Array;
   private templateIndices: Uint32Array;
   private templateProgress: Float32Array;
+  private rotationAngles: Float32Array;  // rotation to align template to body orbit angle
   private jitterOffsets: Float32Array;   // jx, jy, jz  ×3
   private colors: Float32Array;          // r, g, b  ×3
   private sizes: Float32Array;
@@ -44,6 +45,7 @@ export class Particles {
     this.heats = new Float32Array(MAX_PARTICLES);
     this.templateIndices = new Uint32Array(MAX_PARTICLES);
     this.templateProgress = new Float32Array(MAX_PARTICLES);
+    this.rotationAngles = new Float32Array(MAX_PARTICLES);
     this.jitterOffsets = new Float32Array(MAX_PARTICLES * 3);
     this.colors = new Float32Array(MAX_PARTICLES * 3);
     this.sizes = new Float32Array(MAX_PARTICLES);
@@ -119,6 +121,8 @@ export class Particles {
     this.active[idx] = 1;
     this.templateIndices[idx] = templateIdx >= 0 ? templateIdx : 0;
     this.templateProgress[idx] = 0;
+    // Rotation angle to align template (starts on +x axis) to body's actual orbit angle
+    this.rotationAngles[idx] = Math.atan2(position.z, position.x);
 
     // Random jitter offsets: ±4 for x/z, ±2 for y
     this.jitterOffsets[i3] = (Math.random() * 2 - 1) * 4;
@@ -158,11 +162,18 @@ export class Particles {
       if (template && pointStep < template.points.length) {
         const tp = template.points[pointStep];
 
+        // Rotate template point from reference frame (+x axis) to body's orbit angle
+        const angle = this.rotationAngles[idx];
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        const rotX = tp.x * cosA - tp.z * sinA;
+        const rotZ = tp.x * sinA + tp.z * cosA;
+
         // Jitter decays as particle progresses through template
         const jitterDecay = Math.max(0, 1 - this.templateProgress[idx] / (template.points.length * 0.5 + 1));
-        this.positions[i3] = tp.x + this.jitterOffsets[i3] * jitterDecay;
+        this.positions[i3] = rotX + this.jitterOffsets[i3] * jitterDecay;
         this.positions[i3 + 1] = tp.y + this.jitterOffsets[i3 + 1] * jitterDecay;
-        this.positions[i3 + 2] = tp.z + this.jitterOffsets[i3 + 2] * jitterDecay;
+        this.positions[i3 + 2] = rotZ + this.jitterOffsets[i3 + 2] * jitterDecay;
       }
 
       // Heat decay

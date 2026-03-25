@@ -21,13 +21,13 @@ function integrateGeodesic(startRadius: number, inwardBias: number): Vector3[] {
   // Keplerian-ish speed
   const speed = Math.sqrt(0.5 * RS / startRadius);
 
-  // Tangential direction (CCW in x-y plane): (0, 1, 0) cross (1, 0, 0) → perpendicular to x-axis
+  // Tangential direction (CCW in x-z plane): perpendicular to x-axis in the disk plane
   // Velocity = tangential component + inward (negative-x) component
   const tangentialFraction = 1.0 - inwardBias;
   const vel = new Vector3(
     -inwardBias * speed,
-    tangentialFraction * speed,
     0,
+    tangentialFraction * speed,
   );
 
   // Conserved angular momentum: h = pos × vel
