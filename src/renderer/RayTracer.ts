@@ -4,6 +4,7 @@ import {
   HalfFloatType,
   LinearFilter,
   OrthographicCamera,
+  PerspectiveCamera,
   Scene,
   PlaneGeometry,
   Mesh,
@@ -58,8 +59,8 @@ export class RayTracer {
       Math.sin(inclRad) * camDist,
       Math.cos(inclRad) * camDist,
     );
-    const up = new Vector3(0, 1, 0);
     const camDir = camPosVec.clone().negate().normalize();
+    const up = Math.abs(camDir.y) > 0.99 ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0);
     const camRight = new Vector3().crossVectors(camDir, up).normalize();
     const camUp = new Vector3().crossVectors(camRight, camDir).normalize();
 
@@ -119,6 +120,41 @@ export class RayTracer {
     const geometry = new PlaneGeometry(2, 2);
     const mesh = new Mesh(geometry, this.material);
     this.quadScene.add(mesh);
+  }
+
+  /** Update the ray tracer camera to match the main scene camera's distance and inclination. */
+  updateCamera(mainCamera: PerspectiveCamera): void {
+    // The ray tracer works in RS-normalized units.
+    // mainCamera.position is in world units. RS = 30 world units.
+    const worldDist = mainCamera.position.length();
+    const camDistRS = worldDist / RS;
+
+    // Calculate inclination from the main camera's position (angle from XZ plane)
+    const normalizedPos = mainCamera.position.clone().normalize();
+    const inclination = Math.asin(normalizedPos.y); // radians
+
+    const camPosVec = new Vector3(
+      0,
+      Math.sin(inclination) * camDistRS,
+      Math.cos(inclination) * camDistRS,
+    );
+    const camDir = camPosVec.clone().negate().normalize();
+    const up = Math.abs(camDir.y) > 0.99 ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0);
+    const camRight = new Vector3().crossVectors(camDir, up).normalize();
+    const camUp = new Vector3().crossVectors(camRight, camDir).normalize();
+
+    this.material.uniforms['uCameraPos'].value.copy(camPosVec);
+    this.material.uniforms['uCameraDir'].value.copy(camDir);
+    this.material.uniforms['uCameraRight'].value.copy(camRight);
+    this.material.uniforms['uCameraUp'].value.copy(camUp);
+
+    // Update FOV to match main camera
+    // uFov is tan(fov / 2)
+    const fovRad = (mainCamera.fov * Math.PI) / 180;
+    this.material.uniforms['uFov'].value = Math.tan(fovRad / 2);
+    
+    // Force re-render since camera moved
+    this.cachedFrame = false;
   }
 
   /** Per-frame update: decay radial texture, re-render if needed. */

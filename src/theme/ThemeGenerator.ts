@@ -29,16 +29,9 @@ export function generateTheme(seed?: number): Theme {
   for (let i = 0; i < 8; i++) {
     const t = i / 7; // 0 = outermost/darkest, 1 = innermost/white-hot
 
-    // Saturation: high in the mid-range, drops off at extremes
-    const saturation = t < 0.8 ? 0.55 + t * 0.3 : 0.85 - (t - 0.8) * 2.5;
-
-    // Lightness: ramps from very dark to nearly white
-    const lightness = 0.04 + t * 0.88;
-
-    // Subtle hue shift toward a secondary accent hue for the inner (hotter) stops
-    const hueShiftAmount = t * t * 0.35; // quadratic: only noticeable near center
-    const secondaryHue = (baseHue + 30) % 360; // warm accent
-    const hue = baseHue + hueShiftAmount * ((secondaryHue - baseHue + 540) % 360 - 180);
+    const hue = baseHue;  // constant - true monochromatic
+    const saturation = t < 0.7 ? 0.75 : Math.max(0, 0.75 - (t - 0.7) * 2.2);
+    const lightness = 0.03 + Math.pow(t, 2.2) * 0.97;
 
     ramp.push(new THREE.Color().setHSL(hue / 360, saturation, lightness));
   }

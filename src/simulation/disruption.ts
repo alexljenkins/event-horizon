@@ -97,7 +97,7 @@ export function checkDisruption(
   const heat = isStar ? 0.42 + depth * 0.5 : 0.12 + depth * 0.3;
 
   // Emit a handful of particles proportional to disruption depth
-  const emitCount = Math.max(1, Math.round(1 + depth * 3));
+  const emitCount = Math.max(5, Math.round(5 + depth * 15));
   for (let i = 0; i < emitCount; i++) {
     // Random point on planet surface
     const theta = Math.random() * Math.PI * 2;
@@ -178,10 +178,10 @@ export function updateStarLightDrain(
   const cascadeWidth = (DISK_OUTER_EDGE - DISK_INNER_EDGE) * 0.15;
 
   // Write a gaussian pulse at the cascade front
-  for (let i = 0; i < 20; i++) {
-    const r = cascadeRadius + (i - 10) * (cascadeWidth / 10);
-    const gaussian = Math.exp(-0.5 * ((i - 10) / 3) ** 2);
-    radialTex.addHeatAtRadius(r, DISK_INNER_EDGE, DISK_OUTER_EDGE, gaussian * 0.5 * drainRate);
+  for (let i = 0; i < 40; i++) {
+    const r = cascadeRadius + (i - 20) * (cascadeWidth / 10);
+    const gaussian = Math.exp(-0.5 * ((i - 20) / 6) ** 2);
+    radialTex.addHeatAtRadius(r, DISK_INNER_EDGE, DISK_OUTER_EDGE, gaussian * 2.5 * drainRate);
   }
 
   // Star fully drained — deactivate

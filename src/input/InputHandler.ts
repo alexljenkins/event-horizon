@@ -89,11 +89,17 @@ export class InputHandler {
 
     _raycaster.setFromCamera(_mouse, this.camera);
     const hit = _raycaster.ray.intersectPlane(_plane, _intersection);
-    if (!hit) return;
+    
+    // If we clicked above the horizon, project the ray out to a fixed distance
+    if (!hit) {
+      _raycaster.ray.at(1500, _intersection);
+      _intersection.y = 0; // Flatten to XZ plane
+    }
 
     // Clamp spawn position to minimum radius
     const r = _intersection.length();
     if (r < MIN_SPAWN_RADIUS) {
+      if (r < 0.001) _intersection.set(1, 0, 0); // prevent NaN
       _intersection.normalize().multiplyScalar(MIN_SPAWN_RADIUS);
     }
 
@@ -121,8 +127,8 @@ export class InputHandler {
     this.isHolding = true;
     this.holdStartTime = performance.now();
     this.holdBody = body;
-    body.spawnPulse = 1.2;
-    body.luminosity = 0.14;
+    body.spawnPulse = 2.5; // Make it pop visibly when spawned
+    body.luminosity = 0.5;
   };
 
   private onMouseUp = (_e: MouseEvent): void => {

@@ -11,24 +11,45 @@ function circularVelocity(position: Vector3, direction: number = 1, scale: numbe
 }
 
 function spawnPlanet(simulation: Simulation, theme: Theme): void {
-  const position = new Vector3(175, 1.4, 55);
-  simulation.spawnBody(position, circularVelocity(position, 1, 0.98), 12, 1.4, randomPlanetColor(theme).getHex(), 'planet');
+  const position = new Vector3(800, 1.4, 250);
+  simulation.spawnBody(position, circularVelocity(position, 1, 0.98), 18, 1.4, randomPlanetColor(theme).getHex(), 'planet');
 }
 
 function spawnStar(simulation: Simulation, theme: Theme): void {
-  const position = new Vector3(-165, 2.2, 40);
-  simulation.spawnBody(position, circularVelocity(position, 1, 0.94), 18, 3.8, randomStarColor(theme).getHex(), 'star');
+  const position = new Vector3(-750, 2.2, 200);
+  simulation.spawnBody(position, circularVelocity(position, 1, 0.94), 28, 3.8, randomStarColor(theme).getHex(), 'star');
 }
 
 function spawnAccretionShowcase(simulation: Simulation, theme: Theme): void {
-  const starA = new Vector3(118, 0.8, 35);
-  simulation.spawnBody(starA, circularVelocity(starA, 1, 0.9), 24, 5.2, randomStarColor(theme).getHex(), 'star');
+  // 4 stars
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2 + Math.random() * 0.5;
+    const r = 700 + Math.random() * 400;
+    const position = new Vector3(Math.cos(angle) * r, (Math.random() - 0.5) * 40, Math.sin(angle) * r);
+    simulation.spawnBody(
+      position, 
+      circularVelocity(position, 1, 0.92 + Math.random() * 0.05), 
+      25 + Math.random() * 10, 
+      4.0 + Math.random() * 2, 
+      randomStarColor(theme).getHex(), 
+      'star'
+    );
+  }
 
-  const starB = new Vector3(-132, -0.2, 24);
-  simulation.spawnBody(starB, circularVelocity(starB, 1, 0.92), 20, 4.2, randomStarColor(theme).getHex(), 'star');
-
-  const planet = new Vector3(168, 0.6, 72);
-  simulation.spawnBody(planet, circularVelocity(planet, 1, 0.97), 11, 1.2, randomPlanetColor(theme).getHex(), 'planet');
+  // 40 planets
+  for (let i = 0; i < 40; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const r = 400 + Math.random() * 1000;
+    const position = new Vector3(Math.cos(angle) * r, (Math.random() - 0.5) * 20, Math.sin(angle) * r);
+    simulation.spawnBody(
+      position, 
+      circularVelocity(position, Math.random() > 0.15 ? 1 : -1, 0.95 + Math.random() * 0.08), 
+      12 + Math.random() * 8, 
+      1.0 + Math.random(), 
+      randomPlanetColor(theme).getHex(), 
+      'planet'
+    );
+  }
 }
 
 export function setupDemo(simulation: Simulation, theme: Theme): void {

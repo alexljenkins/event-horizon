@@ -8,7 +8,7 @@ export class RadialIntensityTexture {
   dirty = false;
   private decayRate: number;
 
-  constructor(decayRate = 0.92) {
+  constructor(decayRate = 0.98) {
     this.data = new Float32Array(TEX_WIDTH);
     this.decayRate = decayRate;
 

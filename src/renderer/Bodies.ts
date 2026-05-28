@@ -93,7 +93,7 @@ export class Bodies {
       if (body.type === 'fragment' || body.type === 'disk') return;
 
       const { position, radius, color, type } = body;
-      const visualScale = 1 + body.spawnPulse * 0.12;
+      const visualScale = 1 + body.spawnPulse * 0.3;
       const visibleRadius = radius * visualScale * (type === 'star' ? 0.72 : 1.0);
 
       if (type === 'planet') {
@@ -124,9 +124,9 @@ export class Bodies {
 
       const auraStrength =
         type === 'star'
-          ? 0.06 + body.luminosity * 0.22 + body.spawnPulse * 0.08 + body.heat * 0.04
+          ? 0.15 + body.luminosity * 0.4 + body.spawnPulse * 0.15 + body.heat * 0.1
           : 0.0;
-      const auraScale = visibleRadius * 3.3 * (1 + body.spawnPulse * 0.06);
+      const auraScale = visibleRadius * 5.0 * (1 + body.spawnPulse * 0.1);
 
       if (type === 'star' && auraIdx < this.bodyAuras.length) {
         const aura = this.bodyAuras[auraIdx];

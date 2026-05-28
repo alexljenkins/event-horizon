@@ -12,7 +12,7 @@ const MAX_VERTICES = MAX_STREAM_PARTICLES * 2 + 8;
 /** Six indices (two triangles) per ribbon segment */
 const MAX_INDICES = MAX_STREAM_PARTICLES * 6;
 /** Break the ribbon when consecutive particles are further apart than this */
-const MAX_GAP_DIST_SQ = 35 * 35;
+const MAX_GAP_DIST_SQ = 90 * 90;
 
 const _tangent = new THREE.Vector3();
 const _toCamera = new THREE.Vector3();

@@ -65,9 +65,9 @@ function animate(): void {
   starStream.sync(simulation, camera, elapsedTime);
 
   const hasActivity = rayTracer.radialTexture.hasActivity();
-  bloomPass.strength = hasActivity ? 0.4 : 0.0;
-  bloomPass.radius = 0.92;
-  bloomPass.threshold = 0.2;
+  bloomPass.strength = hasActivity ? 0.45 : 0.15;
+  bloomPass.radius = 0.5;
+  bloomPass.threshold = 0.45;
 
   sceneManager.render(simulation.diskBrightness);
 }

@@ -87,8 +87,12 @@ export const GeodesicShader = {
       float diskRange = uDiskOuter - uDiskInner;
       float u = clamp((radius - uDiskInner) / diskRange, 0.0, 1.0);
 
-      // Sample 1×512 intensity texture.
-      float intensity = texture2D(uRadialTex, vec2(u, 0.5)).r;
+      // Sample 1×512 intensity texture (particle heat).
+      float particleHeat = texture2D(uRadialTex, vec2(u, 0.5)).r;
+
+      // r^(-3) radial falloff: bright inner -> dim outer
+      float baseIntensity = pow(1.0 - u * 0.85, 3.0);
+      float intensity = baseIntensity * 0.35 + particleHeat;
 
       // Ramp: inner is hot (t≈0), outer is cool (t≈1).
       vec3 rampColor = sampleRamp(u);
@@ -126,7 +130,7 @@ export const GeodesicShader = {
 
       vec3 oldPos = pos;
 
-      float escapeRadius = uDiskOuter * 12.0; // far enough to call it "escaped"
+      float escapeRadius = uDiskOuter * 8.0; // far enough to call it "escaped"
 
       for (int i = 0; i < 512; i++) {
         if (i >= uSteps) break;
@@ -152,6 +156,9 @@ export const GeodesicShader = {
         // ── Event horizon check ───────────────────────────────────
         if (rNew < uRS) {
           // Ray absorbed — stop with whatever disk colour accumulated.
+          // Force alpha to 1.0 and color to 0.0 so it blocks the background scene with pure black.
+          accColor = vec3(0.0);
+          accAlpha = 1.0;
           break;
         }
 
@@ -170,7 +177,7 @@ export const GeodesicShader = {
 
             // Front-to-back compositing.
             // Treat the disk as a thin sheet with partial opacity.
-            float diskAlpha = clamp(length(diskColor) * 1.8, 0.0, 1.0);
+            float diskAlpha = clamp(length(diskColor) * 1.2, 0.0, 0.85);
             float blend     = diskAlpha * (1.0 - accAlpha);
             accColor += diskColor * blend;
             accAlpha += blend;

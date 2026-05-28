@@ -30,9 +30,9 @@ export class SceneManager {
       60,
       window.innerWidth / window.innerHeight,
       0.1,
-      10000
+      20000
     );
-    this.camera.position.set(0, 70, 250);
+    this.camera.position.set(0, 400, 1600);
     this.camera.lookAt(0, 0, 0);
 
     // Renderer
@@ -52,8 +52,8 @@ export class SceneManager {
     this.controls.enablePan = false;
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
-    this.controls.minDistance = 80;
-    this.controls.maxDistance = 500;
+    this.controls.minDistance = 200;
+    this.controls.maxDistance = 3000;
     this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 0.3;
     // Only allow right-click / middle-click for orbit
@@ -96,7 +96,7 @@ export class SceneManager {
       window.innerWidth / 2,
       window.innerHeight / 2
     );
-    this.bloomPass = new UnrealBloomPass(bloomResolution, 0.5, 0.8, 0.2);
+    this.bloomPass = new UnrealBloomPass(bloomResolution, 0.15, 0.5, 0.45);
     this.composer.addPass(this.bloomPass);
 
     // Resize handler
@@ -116,16 +116,16 @@ export class SceneManager {
 
   /** Update lensing shader with black hole's projected screen position and warp strength */
   updateLensing(brightness: number): void {
-    const hasActivity = this.rayTracer.radialTexture.hasActivity();
-    this.lensingPass.uniforms['uStrength'].value = hasActivity ? 1.5 : 0.0;
+    this.lensingPass.uniforms['uStrength'].value = 2.5; // Always warp, and make it stronger
     const dist = this.camera.position.length();
-    this.lensingPass.uniforms['uRadius'].value = 30 / dist;
+    this.lensingPass.uniforms['uRadius'].value = 240 / dist; // Increase shadow size
   }
 
   render(brightness: number = 0): void {
     this.controls.update();
 
     // 1. Ray-trace the BH layer first
+    this.rayTracer.updateCamera(this.camera);
     this.rayTracer.render(this.renderer);
 
     // 2. Update ray-trace texture reference

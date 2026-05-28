@@ -13,7 +13,7 @@ export class Starfield {
       // Random positions on a large sphere
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
-      const r = 2500 + Math.random() * 500;
+      const r = 8000 + Math.random() * 2000;
 
       const i3 = i * 3;
       positions[i3] = r * Math.sin(phi) * Math.cos(theta);

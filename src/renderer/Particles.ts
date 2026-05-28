@@ -124,10 +124,10 @@ export class Particles {
     // Rotation angle to align template (starts on +x axis) to body's actual orbit angle
     this.rotationAngles[idx] = Math.atan2(position.z, position.x);
 
-    // Random jitter offsets: ±4 for x/z, ±2 for y
-    this.jitterOffsets[i3] = (Math.random() * 2 - 1) * 4;
-    this.jitterOffsets[i3 + 1] = (Math.random() * 2 - 1) * 2;
-    this.jitterOffsets[i3 + 2] = (Math.random() * 2 - 1) * 4;
+    // Random jitter offsets: ±15 for x/z, ±8 for y
+    this.jitterOffsets[i3] = (Math.random() * 2 - 1) * 15;
+    this.jitterOffsets[i3 + 1] = (Math.random() * 2 - 1) * 8;
+    this.jitterOffsets[i3 + 2] = (Math.random() * 2 - 1) * 15;
 
     // Initial color from theme ramp (outer/dark = index 0)
     const c = this.theme.ramp[0];
@@ -135,8 +135,8 @@ export class Particles {
     this.colors[i3 + 1] = c.g;
     this.colors[i3 + 2] = c.b;
 
-    // Size 2–4 random, alpha 1.0
-    this.sizes[idx] = 2 + Math.random() * 2;
+    // Size 4–8 random, alpha 1.0
+    this.sizes[idx] = 4 + Math.random() * 4;
     this.alphas[idx] = 1.0;
 
     this.activeCount++;
@@ -232,13 +232,13 @@ export class Particles {
       const py = this.positions[i3 + 1];
 
       // Only particles near the disk plane
-      if (Math.abs(py) >= 5) continue;
+      if (Math.abs(py) >= 20) continue;
 
       const px = this.positions[i3];
       const pz = this.positions[i3 + 2];
       const r = Math.sqrt(px * px + pz * pz);
 
-      radialTex.addHeatAtRadius(r, DISK_INNER_EDGE, DISK_OUTER_EDGE, this.heats[idx] * 0.1);
+      radialTex.addHeatAtRadius(r, DISK_INNER_EDGE, DISK_OUTER_EDGE, this.heats[idx] * 0.5);
     }
   }
 

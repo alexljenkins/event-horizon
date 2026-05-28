@@ -83,28 +83,28 @@ export class Simulation {
     const inward = Math.min(1, Math.max(0, inwardProgress));
 
     const outerTarget = Math.min(
-      MAX_DISK_BRIGHTNESS * 0.58,
-      this.dustHeat * 0.085 + this.stellarHeat * 0.045
+      MAX_DISK_BRIGHTNESS * 0.8,
+      this.dustHeat * 0.15 + this.stellarHeat * 0.08
     );
     const midTarget = Math.min(
-      MAX_DISK_BRIGHTNESS * 0.9,
-      this.dustHeat * 0.06 + this.stellarHeat * (0.06 + inward * 0.16)
+      MAX_DISK_BRIGHTNESS * 1.0,
+      this.dustHeat * 0.12 + this.stellarHeat * (0.12 + inward * 0.25)
     );
     const innerTarget = Math.min(
-      MAX_DISK_BRIGHTNESS,
-      this.stellarHeat * (0.08 + inward * 0.54) + this.dustHeat * inward * 0.06 + this.accretionPulse * 0.09
+      MAX_DISK_BRIGHTNESS * 1.2,
+      this.stellarHeat * (0.15 + inward * 0.8) + this.dustHeat * inward * 0.15 + this.accretionPulse * 0.15
     );
 
     this.diskOuterGlow += (outerTarget - this.diskOuterGlow) * response;
     this.diskMidGlow += (midTarget - this.diskMidGlow) * response;
     this.diskInnerGlow += (innerTarget - this.diskInnerGlow) * response;
     this.diskHaloGlow = Math.min(
-      MAX_DISK_BRIGHTNESS,
-      this.diskMidGlow * 0.55 + this.diskInnerGlow * 0.7
+      MAX_DISK_BRIGHTNESS * 1.2,
+      this.diskMidGlow * 0.7 + this.diskInnerGlow * 0.9
     );
     this.diskBrightness = Math.min(
-      MAX_DISK_BRIGHTNESS,
-      this.diskOuterGlow * 0.18 + this.diskMidGlow * 0.34 + this.diskInnerGlow * 0.8
+      MAX_DISK_BRIGHTNESS * 1.2,
+      this.diskOuterGlow * 0.3 + this.diskMidGlow * 0.5 + this.diskInnerGlow * 1.0
     );
   }
 
@@ -185,9 +185,9 @@ export class Simulation {
     const luminousMass = feed.mass * Math.min(Math.max(feed.luminosity, 0), 1);
     const dustyMass = feed.mass - luminousMass;
 
-    this.stellarHeat += luminousMass * 0.3;
-    this.dustHeat += dustyMass * 0.12 + luminousMass * 0.025;
-    this.accretionPulse = Math.min(1, this.accretionPulse + luminousMass * 0.11);
+    this.stellarHeat += luminousMass * 0.4;
+    this.dustHeat += dustyMass * 0.15 + luminousMass * 0.03;
+    this.accretionPulse = Math.min(1.2, this.accretionPulse + luminousMass * 0.15);
     this.frontTarget = Math.min(this.frontTarget, Math.max(DISK_INNER * 1.02, sourceRadius * 0.96));
   }
 
